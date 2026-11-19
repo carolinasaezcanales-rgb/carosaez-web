@@ -48,7 +48,7 @@ export const serverEnv = {
   media: {
     bucket: read("MEDIA_BUCKET"),
     /** Base pública de las imágenes subidas desde el admin (CloudFront /media/*). */
-    baseUrl: read("MEDIA_BASE_URL"),
+    baseUrl: process.env.DATABASE_URL ? "/media" : read("MEDIA_BASE_URL"),
   },
 
   webpay: {

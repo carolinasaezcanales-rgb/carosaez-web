@@ -24,7 +24,7 @@ export function lineImage(src?: string): string | null {
   if (!src) return null;
   if (src.startsWith("media:")) {
     const base = serverEnv.media.baseUrl.replace(/\/$/, "");
-    return base ? `${base}/${src.slice(6)}` : null;
+    return base ? absolute(`${base}/${src.slice(6)}`) : null;
   }
   if (src.startsWith("static:")) return null;
   return absolute(src);

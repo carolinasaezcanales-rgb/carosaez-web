@@ -123,7 +123,7 @@ export async function loadSource(key: string, origin: string): Promise<Buffer | 
   if (key.startsWith("media:")) {
     const rel = key.slice(6).replace(/^\/+/, "");
     const base = serverEnv.media.baseUrl.replace(/\/+$/, "");
-    return fetchBytes(base ? `${base}/${rel}` : `${origin}/media/${rel}`);
+    return fetchBytes(new URL(`${base || "/media"}/${rel}`, origin).toString());
   }
   if (/^https?:\/\//.test(key)) return fetchBytes(key);
   if (key.startsWith("/")) return fetchBytes(new URL(key, origin).toString());
