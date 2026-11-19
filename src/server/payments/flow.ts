@@ -1,3 +1,4 @@
+import { postgres } from "@/server/postgres";
 /**
  * Orquestación del cobro con Webpay Plus: iniciar transacción, procesar el retorno
  * (4 casos de Transbank), notificar (idempotente) y reconciliar pedidos colgados.
@@ -63,6 +64,14 @@ export async function startWebpay(order: Order): Promise<PaymentRedirect> {
 /* ——————————————————————— Notificaciones (idempotentes) ——————————————————————— */
 
 async function claimNotification(orderNumber: string): Promise<boolean> {
+  if (process.env.DATABASE_URL) {
+    const result = await postgres().query(
+      `UPDATE store.orders SET document = document || jsonb_build_object('paidNotifiedAt', $2::text)
+       WHERE "orderNumber" = $1 AND NOT document ? 'paidNotifiedAt'`,
+      [orderNumber, new Date().toISOString()],
+    );
+    return result.rowCount === 1;
+  }
   try {
     await ddb().send(
       new UpdateCommand({
@@ -82,6 +91,10 @@ async function claimNotification(orderNumber: string): Promise<boolean> {
 
 async function releaseNotificationClaim(orderNumber: string) {
   try {
+    if (process.env.DATABASE_URL) {
+      await postgres().query(`UPDATE store.orders SET document = document - 'paidNotifiedAt' WHERE "orderNumber" = $1`, [orderNumber]);
+      return;
+    }
     await ddb().send(new UpdateCommand({ TableName: table("orders"), Key: { orderNumber }, UpdateExpression: "REMOVE paidNotifiedAt" }));
   } catch {
     /* sin efecto: el siguiente reintento simplemente no reenviará */

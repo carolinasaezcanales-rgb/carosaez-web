@@ -1,4 +1,5 @@
-import { postgres } from "@/server/postgres";
+import { updateOrderStock } from "./order-stock-postgres";
+import { transaction, postgres } from "@/server/postgres";
 /**
  * Pedidos (tabla carosaez-orders, pk `orderNumber`; GSI byCustomer y byStatus).
  *
@@ -72,10 +73,6 @@ function toOrder(item: StoredOrder | Order | undefined | null): Order | null {
 /* ——— contador y stock ——— */
 
 async function nextOrderNumber(): Promise<string> {
-  if (process.env.DATABASE_URL) {
-    const result = await postgres().query("SELECT store.next_order_counter() AS counter");
-    return orderNumberFromCounter(Number(result.rows[0].counter));
-  }
   const out = await ddb().send(
     new UpdateCommand({
       TableName: table("counters"),
@@ -145,6 +142,10 @@ async function diagnoseShortages(lines: OrderLine[]): Promise<StockShortage[]> {
 /* ——— lectura ——— */
 
 export async function getOrder(orderNumber: string): Promise<Order | null> {
+  if (process.env.DATABASE_URL) {
+    const { rows } = await postgres().query('SELECT document FROM store.orders WHERE "orderNumber" = $1', [normalizeOrderNumber(orderNumber)]);
+    return toOrder(rows[0]?.document);
+  }
   const out = await ddb().send(
     new GetCommand({ TableName: table("orders"), Key: { orderNumber: normalizeOrderNumber(orderNumber) } }),
   );
@@ -163,6 +164,21 @@ export async function listOrders(opts: {
 }): Promise<{ items: Order[]; cursor?: string }> {
   const limit = clampLimit(opts.limit, 25);
 
+  if (process.env.DATABASE_URL) {
+    const after = decodeCursor(opts.cursor);
+    const { rows } = await postgres().query(
+      `SELECT document FROM store.orders
+       WHERE ($1::text IS NULL OR document->>'customerEmail' = $1)
+         AND ($2::text IS NULL OR document->>'status' = $2)
+         AND ($3::text IS NULL OR (document->>'createdAt', "orderNumber") < ($3, $4))
+       ORDER BY document->>'createdAt' DESC, "orderNumber" DESC LIMIT $5`,
+      [opts.email ? normalizeEmail(opts.email) : null, opts.status, after?.c ?? after?.createdAt,
+       after?.n ?? after?.orderNumber, limit + 1],
+    );
+    const items = rows.slice(0, limit).map(row => toOrder(row.document)!);
+    const last = items.at(-1);
+    return { items, cursor: rows.length > limit && last ? encodeCursor({ c: last.createdAt, n: last.orderNumber }) : undefined };
+  }
   if (opts.email || opts.status) {
     const byEmail = Boolean(opts.email);
     const items: StoredOrder[] = [];
@@ -231,23 +247,35 @@ export async function createOrder(input: NewOrderInput): Promise<Order> {
   }
   if (!input.customer?.email) throw new ValidationError("Falta el correo del cliente.");
 
-  const emptyCatalog = (await productsTableIsEmpty()) === true;
   const now = nowIso();
   const status: OrderStatus = input.status ?? "pending_payment";
+  const makeOrder = (orderNumber: string, stockReserved: boolean): Order => ({
+    ...input, orderNumber, status, stockReserved,
+    customer: { ...input.customer, email: normalizeEmail(input.customer.email) },
+    createdAt: now, updatedAt: now,
+    timeline: [{ at: now, status, note: "Pedido creado", by: "system" }],
+  });
 
+  if (process.env.DATABASE_URL) {
+    const order = await transaction(async client => {
+      await updateOrderStock(client, input.lines, true);
+      for (;;) {
+        const { rows } = await client.query("SELECT store.next_order_counter() AS n");
+        const candidate = makeOrder(orderNumberFromCounter(Number(rows[0].n)), true);
+        const inserted = await client.query(
+          'INSERT INTO store.orders (document) VALUES ($1) ON CONFLICT ("orderNumber") DO NOTHING',
+          [{ ...candidate, customerEmail: candidate.customer.email }],
+        );
+        if (inserted.rowCount) return candidate;
+      }
+    });
+    await revalidate("products", ...new Set(order.lines.map(line => `product:${line.slug}`)));
+    return order;
+  }
+  const emptyCatalog = (await productsTableIsEmpty()) === true;
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const orderNumber = await nextOrderNumber();
-    const order: Order = {
-      ...input,
-      orderNumber,
-      status,
-      customer: { ...input.customer, email: normalizeEmail(input.customer.email) },
-      createdAt: now,
-      updatedAt: now,
-      stockReserved: !emptyCatalog,
-      timeline: [{ at: now, status, note: "Pedido creado", by: "system" }],
-    };
+    const order = makeOrder(await nextOrderNumber(), !emptyCatalog);
     const item: StoredOrder = { ...order, customerEmail: order.customer.email };
     const items: TransactItem[] = [
       ...(emptyCatalog ? [] : stockItems(order.lines, "reserve")),
@@ -286,6 +314,7 @@ type Change = {
   timeline?: Order["timeline"];
   /** Otras escrituras que deben ocurrir en la misma transacción. */
   extra?: TransactItem[];
+  metrics?: 1 | -1;
 };
 
 /**
@@ -294,6 +323,33 @@ type Change = {
  */
 async function commit(order: Order, change: Change): Promise<Order | null> {
   const now = nowIso();
+  if (process.env.DATABASE_URL) {
+    const next = { ...order, ...change.patch, updatedAt: now, timeline: [...order.timeline, ...(change.timeline ?? [])] };
+    return transaction(async client => {
+      const updated = await client.query(
+        `UPDATE store.orders SET document = (document || $2::jsonb)
+         WHERE "orderNumber" = $1 AND (document - 'customerEmail') = $3::jsonb`,
+        [order.orderNumber, next, order],
+      );
+      if (!updated.rowCount) return null;
+      if (order.stockReserved && next.stockReserved === false) await updateOrderStock(client, order.lines, false);
+      const sign = change.metrics;
+      if (sign) {
+        const c = order.customer;
+        const defaults = { email: normalizeEmail(c.email), firstName: c.firstName, lastName: c.lastName,
+          phone: c.phone, rut: c.rut, addresses: [], createdAt: now, marketingOptIn: order.newsletterOptIn,
+          ordersCount: sign, totalSpent: sign * order.total };
+        await client.query(
+          `INSERT INTO store.customers (document) VALUES ($1)
+           ON CONFLICT (email) DO UPDATE SET document = EXCLUDED.document || customers.document ||
+             jsonb_build_object('ordersCount', COALESCE((customers.document->>'ordersCount')::int,0) + $2::int,
+                                'totalSpent', COALESCE((customers.document->>'totalSpent')::numeric,0) + $3::numeric)`,
+          [defaults, sign, sign * order.total],
+        );
+      }
+      return next;
+    });
+  }
   const names: Record<string, string> = { "#u": "updatedAt" };
   const values: Record<string, unknown> = { ":now": now, ":prev": order.updatedAt };
   const sets = ["#u = :now"];
@@ -429,10 +485,11 @@ export async function setOrderStatus(orderNumber: string, status: OrderStatus, n
     if (status === "shipped") patch.shipment = { ...order.shipment, shippedAt: order.shipment.shippedAt ?? now };
     if (status === "delivered") patch.shipment = { ...order.shipment, deliveredAt: order.shipment.deliveredAt ?? now };
     // Una venta cobrada que se anula o reembolsa deja de contar en las métricas del cliente.
-    if ((status === "cancelled" || status === "refunded") && isRevenueStatus(order.status)) {
+    const reverseMetrics = (status === "cancelled" || status === "refunded") && isRevenueStatus(order.status);
+    if (reverseMetrics) {
       extra.push(customerMetricsItem(order, -1));
     }
-    return { patch, timeline: [{ at: now, status, note, by: actor }], extra };
+    return { patch, timeline: [{ at: now, status, note, by: actor }], extra, metrics: reverseMetrics ? -1 : undefined };
   });
 
   if (released.lines) await revalidate("products", ...new Set(released.lines.map((l) => `product:${l.slug}`)));
@@ -504,6 +561,7 @@ export async function markPaidDetailed(
       patch: { status: "paid", payment: { ...current.payment, ...stripUndefined(payment) } },
       timeline: [{ at: nowIso(), status: "paid", note: "Pago confirmado", by: "system" }],
       extra: [customerMetricsItem(current, 1)],
+      metrics: 1,
     };
   });
   if (changed) await audit.log("system", "order.paid", "order", order.orderNumber, { total: order.total });
@@ -539,7 +597,10 @@ export async function expirePendingOrders(
 ) {
   const webpayCutoff = new Date(Date.now() - (opts.webpayMinutes ?? 90) * 60_000).toISOString();
   const transferCutoff = new Date(Date.now() - (opts.transferHours ?? 72) * 3_600_000).toISOString();
-  const pending = await queryAll<StoredOrder>({
+  const cutoff = transferCutoff > webpayCutoff ? transferCutoff : webpayCutoff;
+  const pending: StoredOrder[] = process.env.DATABASE_URL
+    ? (await postgres().query("SELECT document FROM store.orders WHERE document->>'status' = 'pending_payment' AND document->>'createdAt' < $1", [cutoff])).rows.map(row => row.document)
+    : await queryAll<StoredOrder>({
     TableName: table("orders"),
     IndexName: "byStatus",
     KeyConditionExpression: "#s = :s AND createdAt < :c",

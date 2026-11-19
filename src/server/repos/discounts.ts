@@ -1,3 +1,4 @@
+import { postgres } from "@/server/postgres";
 /**
  * Códigos de descuento (tabla carosaez-discounts, pk `code` en MAYÚSCULAS).
  * Si la tabla está vacía o inalcanzable se usan los códigos estáticos de `lib/site.ts` (BIENVENIDA10).
@@ -45,6 +46,7 @@ function staticDiscounts(): DiscountCode[] {
 
 async function tableIsEmpty(): Promise<boolean> {
   try {
+    if (process.env.DATABASE_URL) return (await postgres().query("SELECT 1 FROM store.discounts LIMIT 1")).rows.length === 0;
     const out = await ddb().send(new ScanCommand({ TableName: table("discounts"), Limit: 1, ProjectionExpression: "code" }));
     return (out.Items?.length ?? 0) === 0;
   } catch {
@@ -56,8 +58,10 @@ export async function getDiscount(code: string): Promise<DiscountCode | null> {
   const key = normalizeCode(code);
   if (!key) return null;
   try {
-    const out = await ddb().send(new GetCommand({ TableName: table("discounts"), Key: { code: key } }));
-    if (out.Item) return out.Item as DiscountCode;
+    const item = process.env.DATABASE_URL
+      ? (await postgres().query("SELECT document FROM store.discounts WHERE code = $1", [key])).rows[0]?.document
+      : (await ddb().send(new GetCommand({ TableName: table("discounts"), Key: { code: key } }))).Item;
+    if (item) return item as DiscountCode;
     if (await tableIsEmpty()) return staticDiscounts().find((d) => d.code === key) ?? null;
     return null;
   } catch (error) {
@@ -68,7 +72,9 @@ export async function getDiscount(code: string): Promise<DiscountCode | null> {
 
 export async function listDiscounts(): Promise<DiscountCode[]> {
   try {
-    const items = await scanAll<DiscountCode>({ TableName: table("discounts") });
+    const items: DiscountCode[] = process.env.DATABASE_URL
+      ? (await postgres().query("SELECT document FROM store.discounts")).rows.map(row => row.document)
+      : await scanAll<DiscountCode>({ TableName: table("discounts") });
     if (items.length) return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   } catch (error) {
     console.error("[discounts] usando códigos estáticos:", describeError(error));
@@ -79,7 +85,7 @@ export async function listDiscounts(): Promise<DiscountCode[]> {
 /** Crea o edita un código. En ediciones conserva el conteo de usos real. */
 export async function saveDiscount(d: Omit<DiscountCode, "uses" | "createdAt"> & Partial<Pick<DiscountCode, "uses" | "createdAt">>): Promise<DiscountCode> {
   const code = normalizeCode(d.code);
-  const existing = await ddb().send(new GetCommand({ TableName: table("discounts"), Key: { code } }));
+  const existing = process.env.DATABASE_URL ? { Item: undefined } : await ddb().send(new GetCommand({ TableName: table("discounts"), Key: { code } }));
   const prev = existing.Item as DiscountCode | undefined;
   const candidate: DiscountCode = {
     ...d,
@@ -89,11 +95,24 @@ export async function saveDiscount(d: Omit<DiscountCode, "uses" | "createdAt"> &
   };
   const parsed = discountSchema.safeParse(candidate);
   if (!parsed.success) throw new ValidationError(`Descuento inválido: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
+  if (process.env.DATABASE_URL) {
+    const result = await postgres().query(
+      `INSERT INTO store.discounts (document) VALUES ($1) ON CONFLICT (code) DO UPDATE
+       SET document = EXCLUDED.document || jsonb_strip_nulls(jsonb_build_object(
+         'uses', discounts.document->'uses', 'createdAt', discounts.document->'createdAt'))
+       RETURNING document`, [candidate],
+    );
+    return result.rows[0].document;
+  }
   await ddb().send(new PutCommand({ TableName: table("discounts"), Item: candidate }));
   return candidate;
 }
 
 export async function deleteDiscount(code: string): Promise<void> {
+  if (process.env.DATABASE_URL) {
+    await postgres().query("DELETE FROM store.discounts WHERE code = $1", [normalizeCode(code)]);
+    return;
+  }
   const { DeleteCommand } = await import("@aws-sdk/lib-dynamodb");
   await ddb().send(new DeleteCommand({ TableName: table("discounts"), Key: { code: normalizeCode(code) } }));
 }
@@ -112,6 +131,14 @@ export async function validateDiscount(code: string, subtotal: number): Promise<
  */
 export async function consumeDiscount(code: string): Promise<boolean> {
   const key = normalizeCode(code);
+  if (process.env.DATABASE_URL) {
+    const result = await postgres().query(
+      `UPDATE store.discounts SET document = jsonb_set(document, '{uses}', to_jsonb(COALESCE((document->>'uses')::int,0) + 1))
+       WHERE code = $1 AND document->>'active' = 'true'
+         AND (document->>'maxUses' IS NULL OR COALESCE((document->>'uses')::int,0) < (document->>'maxUses')::int)`, [key],
+    );
+    return result.rowCount === 1 || ((await tableIsEmpty()) && staticDiscounts().some(d => d.code === key));
+  }
   try {
     await ddb().send(
       new UpdateCommand({
@@ -131,6 +158,13 @@ export async function consumeDiscount(code: string): Promise<boolean> {
 
 /** Devuelve un uso (p. ej. si el pedido se cancela). Nunca baja de 0. */
 export async function releaseDiscount(code: string): Promise<void> {
+  if (process.env.DATABASE_URL) {
+    await postgres().query(
+      `UPDATE store.discounts SET document = jsonb_set(document, '{uses}', to_jsonb((document->>'uses')::int - 1))
+       WHERE code = $1 AND (document->>'uses')::int > 0`, [normalizeCode(code)],
+    );
+    return;
+  }
   try {
     await ddb().send(
       new UpdateCommand({
