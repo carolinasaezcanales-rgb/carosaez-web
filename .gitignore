@@ -48,3 +48,13 @@ next-env.d.ts
 /admin.json
 /*.tgz
 /token-migracion-aws*.txt
+
+# Local credentials and data exports
+node_modules/
+.aws/
+credentials
+*.key
+*.p12
+*.pfx
+exports/
+export-*.json
