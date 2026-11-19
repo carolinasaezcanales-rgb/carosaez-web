@@ -67,7 +67,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="es-CL" className={`${playfair.variable} ${montserrat.variable}`}>
       <body className="grain min-h-dvh bg-cream text-ink antialiased">
         <Providers>
-          <CatalogBoundary>{children}</CatalogBoundary>
+          <Suspense fallback={null}>
+            <CatalogBoundary>{children}</CatalogBoundary>
+          </Suspense>
           <Suspense fallback={null}>
             <Tracker />
             <MarketingTags />

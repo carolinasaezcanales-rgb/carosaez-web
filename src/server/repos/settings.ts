@@ -1,3 +1,4 @@
+import { postgres } from "@/server/postgres";
 /**
  * Ajustes de la tienda (tabla carosaez-settings, item `store`). Siempre devuelve un objeto completo:
  * lo guardado se mezcla sobre los valores por defecto y, si DynamoDB falla, se usan los defaults.
@@ -101,8 +102,10 @@ function merge(stored: Partial<StoreSettings> | undefined): StoreSettings {
 
 export async function getSettings(): Promise<StoreSettings> {
   try {
-    const out = await ddb().send(new GetCommand({ TableName: table("settings"), Key: { key: "store" } }));
-    const { key: _key, updatedAt: _updatedAt, ...stored } = (out.Item ?? {}) as Record<string, unknown>;
+    const item = process.env.DATABASE_URL
+      ? (await postgres().query("SELECT document FROM store.settings WHERE key = $1", ["store"])).rows[0]?.document
+      : (await ddb().send(new GetCommand({ TableName: table("settings"), Key: { key: "store" } }))).Item;
+    const { key: _key, updatedAt: _updatedAt, ...stored } = (item ?? {}) as Record<string, unknown>;
     return merge(stored as Partial<StoreSettings>);
   } catch (error) {
     console.error("[settings] usando valores por defecto:", describeError(error));
@@ -112,7 +115,12 @@ export async function getSettings(): Promise<StoreSettings> {
 
 export async function saveSettings(settings: StoreSettings, actor = "system"): Promise<StoreSettings> {
   const parsed = storeSettingsSchema.parse(settings) as StoreSettings;
-  await ddb().send(new PutCommand({ TableName: table("settings"), Item: { key: "store", ...parsed, updatedAt: nowIso() } }));
+  const item = { key: "store", ...parsed, updatedAt: nowIso() };
+  if (process.env.DATABASE_URL) {
+    await postgres().query("INSERT INTO store.settings (document) VALUES ($1) ON CONFLICT (key) DO UPDATE SET document = EXCLUDED.document", [item]);
+  } else {
+    await ddb().send(new PutCommand({ TableName: table("settings"), Item: item }));
+  }
   await revalidate("settings", "products");
   await audit.log(actor, "settings.save", "settings", "store");
   return merge(parsed);

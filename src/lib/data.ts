@@ -113,10 +113,13 @@ export type CatalogSnapshot = {
 };
 
 export async function getCatalogSnapshot(): Promise<CatalogSnapshot> {
-  "use cache";
-  cacheLife(LIVE);
-  cacheTag("products", "settings");
-  const [products, settings] = await Promise.all([getProducts(), getStoreSettings()]);
+  // Load the storefront snapshot after a request arrives. A private Kilby database
+  // is unavailable while building the image.
+  const [stored, settings] = await Promise.all([
+    listProducts({ status: !serverEnv.isProduction && process.env.PREVIEW_DRAFTS === "1" ? "all" : "active" }),
+    getSettings(),
+  ]);
+  const products = toProducts(stored.filter(p => p.status !== "archived"), serverEnv.media.baseUrl);
   return {
     products,
     lowStockThreshold: settings.lowStockThreshold,
