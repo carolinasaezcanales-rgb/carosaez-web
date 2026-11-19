@@ -1,0 +1,78 @@
+/**
+ * Adaptador StoredProduct (DynamoDB) → Product (vista que usan los componentes).
+ * Isomórfico y puro: la base pública de los medios llega como parámetro.
+ *
+ * Claves de imagen soportadas:
+ *  - `static:<archivo>`  foto del repo (src/assets/photos), p. ej. `static:anillo-halo-1.jpg`
+ *  - `media:<key>`       archivo subido al bucket (se sirve en `<MEDIA_BASE_URL>/<key>`)
+ *  - URL http(s) / ruta absoluta
+ */
+import type { StaticImageData } from "next/image";
+import type { StoredProduct } from "@/server/types";
+import type { Badge, CategorySlug, CollectionSlug, MaterialSlug, Product, ProductImage } from "@/lib/catalog";
+import { photos, productPhotoByFile } from "@/lib/images";
+
+const BADGES: readonly Badge[] = ["nuevo", "mas-vendido", "edicion-limitada"];
+
+/** Marcador de posición neutro (crema/arena) mientras cargan las fotos subidas desde el admin. */
+const MEDIA_BLUR =
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCA4IDEwJz48cmVjdCB3aWR0aD0nOCcgaGVpZ2h0PScxMCcgZmlsbD0nI2VmZTZkOCcvPjwvc3ZnPg==";
+
+export function mediaUrl(key: string, mediaBase: string) {
+  const base = mediaBase.replace(/\/+$/, "");
+  const clean = key.replace(/^\/+/, "");
+  return base ? `${base}/${clean}` : `/media/${clean}`;
+}
+
+export function resolveProductImage(key: string, mediaBase: string): ProductImage | null {
+  if (key.startsWith("static:")) return productPhotoByFile[key.slice(7)] ?? null;
+  let src: string;
+  if (key.startsWith("media:")) src = mediaUrl(key.slice(6), mediaBase);
+  else if (/^https?:\/\//.test(key) || key.startsWith("/")) src = key;
+  else return null;
+  const image: StaticImageData = { src, width: 1200, height: 1500, blurDataURL: MEDIA_BLUR };
+  return image;
+}
+
+function resolveImages(keys: string[], mediaBase: string): Product["images"] {
+  const found = keys.map((key) => resolveProductImage(key, mediaBase)).filter((image): image is ProductImage => image !== null);
+  const first = found[0] ?? photos.editorialTexture;
+  return [first, found[1] ?? first, ...found.slice(2)];
+}
+
+export function toProduct(stored: StoredProduct, mediaBase = ""): Product {
+  const stockByOption = stored.stockByOption ?? {};
+  const stock = Object.values(stockByOption).reduce((sum, units) => sum + Math.max(0, units), 0);
+  return {
+    id: stored.id,
+    ...(stored.sku ? { sku: stored.sku } : {}),
+    ...(stored.ean ? { ean: stored.ean } : {}),
+    slug: stored.slug,
+    name: stored.name,
+    tagline: stored.tagline,
+    description: stored.description,
+    price: stored.price,
+    compareAtPrice: stored.compareAtPrice,
+    category: stored.category as CategorySlug,
+    collection: stored.collection as CollectionSlug,
+    material: stored.material as MaterialSlug,
+    tone: stored.tone,
+    images: resolveImages(stored.images ?? [], mediaBase),
+    option: stored.option,
+    details: stored.details ?? [],
+    badges: (stored.badges ?? []).filter((badge): badge is Badge => BADGES.includes(badge as Badge)),
+    rating: stored.rating,
+    reviewCount: stored.reviewCount,
+    stock,
+    stockByOption,
+    weightGrams: stored.weightGrams,
+    featured: stored.featured,
+    status: stored.status,
+    releasedAt: stored.releasedAt,
+    ...(stored.updatedAt ? { updatedAt: stored.updatedAt } : {}),
+  };
+}
+
+export function toProducts(list: StoredProduct[], mediaBase = ""): Product[] {
+  return list.map((stored) => toProduct(stored, mediaBase));
+}

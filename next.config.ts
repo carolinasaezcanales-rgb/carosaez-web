@@ -1,0 +1,53 @@
+import type { NextConfig } from "next";
+
+type RemotePattern = NonNullable<NonNullable<NextConfig["images"]>["remotePatterns"]>[number];
+
+/**
+ * Imágenes subidas desde el admin (`media:<key>`): se sirven desde MEDIA_BASE_URL (CloudFront /media/*).
+ * Además se permiten los dominios propios y de CloudFront bajo /media/** para no depender del orden de despliegue.
+ */
+function mediaPatterns(): RemotePattern[] {
+  const patterns: RemotePattern[] = [
+    { protocol: "https", hostname: "carosaez.cl", pathname: "/media/**" },
+    { protocol: "https", hostname: "www.carosaez.cl", pathname: "/media/**" },
+    { protocol: "https", hostname: "*.cloudfront.net", pathname: "/media/**" },
+  ];
+  try {
+    const url = new URL(process.env.MEDIA_BASE_URL ?? "");
+    const base = url.pathname.replace(/\/+$/, "");
+    patterns.push({
+      protocol: url.protocol === "http:" ? "http" : "https",
+      hostname: url.hostname,
+      ...(url.port ? { port: url.port } : {}),
+      pathname: `${base}/**`,
+    });
+  } catch {
+    /* MEDIA_BASE_URL vacío o inválido: solo los patrones por defecto */
+  }
+  return patterns;
+}
+
+const nextConfig: NextConfig = {
+  /* config options here */
+  cacheComponents: true,
+  partialPrefetching: true,
+  reactCompiler: true,
+  images: {
+    // Fotos importadas estáticamente (URL con hash): seguras de cachear un año en CloudFront.
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 31536000,
+    deviceSizes: [640, 828, 1080, 1440, 1920, 2560],
+    imageSizes: [64, 128, 256, 384],
+    remotePatterns: mediaPatterns(),
+  },
+  turbopack: {
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+};
+
+export default nextConfig;

@@ -1,0 +1,98 @@
+import { useEffect } from "react";
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import type { PaymentMethodId, ShippingMethodId } from "@/components/checkout/pricing";
+import { usePersistHydrated } from "@/hooks/use-persist-hydrated";
+import type { CarrierRate } from "@/server/types";
+
+/** Borrador del formulario de checkout (sobrevive a recargas dentro de la pestaña). */
+export type CheckoutDraft = {
+  email: string;
+  phone: string;
+  newsletter: boolean;
+  firstName: string;
+  lastName: string;
+  rut: string;
+  region: string;
+  comuna: string;
+  address: string;
+  apartment: string;
+  notes: string;
+  /** Método fijo de respaldo ("" = ninguno). Solo se usa si falla la cotización en línea. */
+  shipping: ShippingMethodId | "";
+  /** Tarifa de transportista elegida (firmada por el servidor). Tiene prioridad sobre `shipping`. */
+  shippingRate: CarrierRate | null;
+  payment: PaymentMethodId;
+  discountCode: string;
+  /** Datos del código validado por el servidor (los códigos creados en el admin no están en el cliente). */
+  discountInfo: { code: string; kind: "percent" | "fixed"; value: number; label: string } | null;
+};
+
+export const emptyDraft: CheckoutDraft = {
+  email: "",
+  phone: "",
+  newsletter: false,
+  firstName: "",
+  lastName: "",
+  rut: "",
+  region: "",
+  comuna: "",
+  address: "",
+  apartment: "",
+  notes: "",
+  shipping: "",
+  shippingRate: null,
+  payment: "webpay",
+  discountCode: "",
+  discountInfo: null,
+};
+
+type CheckoutState = {
+  draft: CheckoutDraft;
+  /** Número del último pedido creado en esta sesión (el detalle se lee del servidor). */
+  lastOrderNumber: string | null;
+  updateDraft: (patch: Partial<CheckoutDraft>) => void;
+  setLastOrder: (orderNumber: string) => void;
+  clearOrder: () => void;
+};
+
+type PersistedCheckout = Pick<CheckoutState, "draft" | "lastOrderNumber">;
+
+export const useCheckout = create<CheckoutState>()(
+  persist(
+    (set) => ({
+      draft: emptyDraft,
+      lastOrderNumber: null,
+      updateDraft: (patch) => set((state) => ({ draft: { ...state.draft, ...patch } })),
+      // Conserva los datos de contacto y entrega para una próxima compra en la sesión.
+      setLastOrder: (lastOrderNumber) => set({ lastOrderNumber }),
+      clearOrder: () => set((state) => ({ lastOrderNumber: null, draft: { ...state.draft, discountCode: "", discountInfo: null, notes: "" } })),
+    }),
+    {
+      name: "cs-checkout",
+      version: 1,
+      storage: createJSONStorage(() => window.sessionStorage),
+      skipHydration: true,
+      partialize: (state): PersistedCheckout => ({ draft: state.draft, lastOrderNumber: state.lastOrderNumber }),
+      merge: (persisted, current) => {
+        const saved = (persisted ?? {}) as Partial<PersistedCheckout>;
+        return {
+          ...current,
+          lastOrderNumber: typeof saved.lastOrderNumber === "string" ? saved.lastOrderNumber : null,
+          draft: { ...current.draft, ...saved.draft },
+        };
+      },
+    },
+  ),
+);
+
+/**
+ * Rehidrata el store de checkout desde sessionStorage al montar y devuelve
+ * `true` cuando ya está listo (evita parpadeos de formulario vacío o "sin pedido").
+ */
+export function useCheckoutHydrated() {
+  useEffect(() => {
+    if (!useCheckout.persist.hasHydrated()) void useCheckout.persist.rehydrate();
+  }, []);
+  return usePersistHydrated(useCheckout);
+}

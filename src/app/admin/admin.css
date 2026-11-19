@@ -1,0 +1,156 @@
+/* ——— Administración · tokens funcionales ——— */
+
+:root {
+  --adm-ok: #4c7a57;
+  --adm-warn: #a8873f;
+  --adm-bad: #a2533f;
+  --adm-info: #55708a;
+  --adm-chart-1: #87674a;
+  --adm-chart-2: #c9a964;
+  --adm-chart-3: #55708a;
+}
+
+/* Modo oscuro: se re-mapean los tokens de marca; todo lo que usa cream/ivory/ink… se adapta solo.
+   Se aplica a <html> para que también cubra portales (cajones, diálogos, toasts). */
+html:has([data-admin][data-theme="dark"]) {
+  color-scheme: dark;
+  --color-cream: #15110e;
+  --color-ivory: #1d1814;
+  --color-sand: #261f19;
+  --color-beige: #3b3229;
+  --color-blush: #2c231d;
+  --color-gold: #c9a964;
+  --color-gold-light: #e4d2a6;
+  --color-gold-deep: #d6b872;
+  --color-taupe: #a99c8a;
+  --color-bronze: #cfa57b;
+  --color-ink: #f0e8dc;
+  --color-line: #342c25;
+  --adm-ok: #7fb58a;
+  --adm-warn: #dcc07a;
+  --adm-bad: #e2907a;
+  --adm-info: #8fb0cf;
+  --adm-chart-1: #cfa57b;
+  --adm-chart-2: #e4d2a6;
+  --adm-chart-3: #8fb0cf;
+}
+html:has([data-admin][data-theme="dark"]) body {
+  background-color: var(--color-cream);
+  color: var(--color-ink);
+}
+html:has([data-admin][data-theme="dark"]) .grain::after {
+  opacity: 0.02;
+  mix-blend-mode: screen;
+}
+
+[data-admin] {
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+/* Barras de scroll discretas en paneles internos */
+.adm-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-beige) transparent;
+}
+.adm-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.adm-scroll::-webkit-scrollbar-thumb {
+  background: var(--color-beige);
+  border-radius: 8px;
+}
+
+/* Números tabulares para cifras */
+.tnum {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Skeleton */
+@keyframes adm-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+.adm-skel {
+  background: var(--color-sand);
+  border-radius: 2px;
+  animation: adm-pulse 1.6s ease-in-out infinite;
+}
+
+/* Drawer / diálogos */
+@keyframes adm-slide-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes adm-slide-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes adm-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes adm-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+.adm-drawer-right[data-state="open"] {
+  animation: adm-slide-in-right 0.35s var(--ease-luxe);
+}
+.adm-drawer-left[data-state="open"] {
+  animation: adm-slide-in-left 0.35s var(--ease-luxe);
+}
+.adm-overlay[data-state="open"] {
+  animation: adm-fade 0.25s ease-out;
+}
+.adm-pop[data-state="open"] {
+  animation: adm-pop 0.25s var(--ease-luxe);
+}
+@media (prefers-reduced-motion: reduce) {
+  .adm-drawer-right,
+  .adm-drawer-left,
+  .adm-overlay,
+  .adm-pop,
+  .adm-skel {
+    animation: none !important;
+  }
+}
+
+/* Impresión (hoja de preparación / etiqueta) */
+@media print {
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .grain::after {
+    display: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
