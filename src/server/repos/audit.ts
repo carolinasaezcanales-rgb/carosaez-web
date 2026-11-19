@@ -1,4 +1,5 @@
 /** Auditoría: quién hizo qué. Nunca debe romper la operación principal (log best-effort). */
+import { postgres } from "@/server/postgres";
 import { PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, table } from "@/server/aws";
 import type { AuditEntry } from "../types";
@@ -11,6 +12,10 @@ export const audit = {
   async log(actor: string, action: string, entity: string, id: string, meta?: unknown): Promise<void> {
     try {
       const entry: AuditEntry = { id: newId(), at: nowIso(), actor, action, entity, entityId: id, meta };
+      if (process.env.DATABASE_URL) {
+        await postgres().query("INSERT INTO store.audit (document) VALUES ($1)", [entry]);
+        return;
+      }
       await ddb().send(new PutCommand({ TableName: table("audit"), Item: entry }));
     } catch (error) {
       console.error("[audit] no se pudo registrar", action, entity, id, describeError(error));

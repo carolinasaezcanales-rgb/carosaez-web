@@ -1,3 +1,4 @@
+import { postgres } from "@/server/postgres";
 /**
  * Pedidos (tabla carosaez-orders, pk `orderNumber`; GSI byCustomer y byStatus).
  *
@@ -71,6 +72,10 @@ function toOrder(item: StoredOrder | Order | undefined | null): Order | null {
 /* ——— contador y stock ——— */
 
 async function nextOrderNumber(): Promise<string> {
+  if (process.env.DATABASE_URL) {
+    const result = await postgres().query("SELECT store.next_order_counter() AS counter");
+    return orderNumberFromCounter(Number(result.rows[0].counter));
+  }
   const out = await ddb().send(
     new UpdateCommand({
       TableName: table("counters"),

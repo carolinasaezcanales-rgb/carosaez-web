@@ -14,12 +14,14 @@ const cache = (g.__cs ??= {});
 const once = <T>(key: string, make: () => T): T => (cache[key] ??= make()) as T;
 const region = serverEnv.region;
 
-export const ddb = () =>
-  once("ddb", () =>
+export const ddb = () => {
+  if (process.env.DATABASE_URL) throw new Error("DynamoDB is disabled while using PostgreSQL");
+  return once("ddb", () =>
     DynamoDBDocumentClient.from(new DynamoDBClient({ region }), {
       marshallOptions: { removeUndefinedValues: true, convertClassInstanceToMap: true },
     }),
   );
+};
 export const ses = () => once("ses", () => new SESv2Client({ region }));
 export const cognito = () => once("cognito", () => new CognitoIdentityProviderClient({ region }));
 export const s3 = () => once("s3", () => new S3Client({ region }));

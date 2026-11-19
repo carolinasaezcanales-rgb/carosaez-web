@@ -32,7 +32,7 @@ export async function getProducts(): Promise<catalog.Product[]> {
   const items = preview ? listed.items.filter((p) => p.status !== "archived") : listed.items;
   const source = listed.source;
   // Datos reales: se refrescan solos cada 5 min (y al instante con revalidateTag). Respaldo: reintento rápido.
-  cacheLife(source === "dynamodb" ? LIVE : FALLBACK);
+  cacheLife(source === "static" ? FALLBACK : LIVE);
   return toProducts(items, serverEnv.media.baseUrl);
 }
 

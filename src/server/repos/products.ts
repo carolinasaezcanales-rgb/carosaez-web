@@ -4,6 +4,7 @@
  * tienda nunca quede vacía (se registra en consola; no se rompe nada).
  */
 import { GetCommand, PutCommand, ScanCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { postgres } from "@/server/postgres";
 import { z } from "zod";
 import { seedStoredProducts } from "@/lib/catalog-seed";
 import { ddb, table } from "@/server/aws";
@@ -70,6 +71,10 @@ function staticProducts(status: ProductStatusFilter): StoredProduct[] {
 /** true si la tabla no tiene ningún producto (o es inalcanzable). `null` = falló la consulta. */
 export async function productsTableIsEmpty(): Promise<boolean | null> {
   try {
+    if (process.env.DATABASE_URL) {
+      const result = await postgres().query("SELECT 1 FROM store.products LIMIT 1");
+      return result.rows.length === 0;
+    }
     const out = await ddb().send(new ScanCommand({ TableName: table("products"), Limit: 1, ProjectionExpression: "slug" }));
     return (out.Items?.length ?? 0) === 0;
   } catch (error) {
@@ -87,11 +92,19 @@ export async function listProducts(opts: { status?: ProductStatusFilter } = {}):
 /** Como `listProducts`, pero indica si los datos vienen de DynamoDB o del catálogo estático de respaldo. */
 export async function listProductsWithSource(
   opts: { status?: ProductStatusFilter } = {},
-): Promise<{ items: StoredProduct[]; source: "dynamodb" | "static" }> {
+): Promise<{ items: StoredProduct[]; source: "dynamodb" | "postgres" | "static" }> {
   const status = opts.status ?? "active";
   let items: StoredProduct[];
   try {
-    if (status === "all") {
+    if (process.env.DATABASE_URL) {
+      const result = status === "all"
+        ? await postgres().query("SELECT document FROM store.products ORDER BY slug")
+        : await postgres().query(
+            "SELECT document FROM store.products WHERE document->>'status' = $1 ORDER BY document->>'releasedAt' DESC, slug",
+            [status],
+          );
+      items = result.rows.map(row => row.document as StoredProduct);
+    } else if (status === "all") {
       items = await scanAll<StoredProduct>({ TableName: table("products") });
     } else {
       const out = await ddb().send(
@@ -134,13 +147,15 @@ export async function listProductsWithSource(
       return { items: staticProducts(status), source: "static" };
     }
   }
-  return { items: items.map(normalizeProduct), source: "dynamodb" };
+  return { items: items.map(normalizeProduct), source: process.env.DATABASE_URL ? "postgres" : "dynamodb" };
 }
 
 export async function getProduct(slug: string): Promise<StoredProduct | null> {
   try {
-    const out = await ddb().send(new GetCommand({ TableName: table("products"), Key: { slug } }));
-    if (out.Item) return normalizeProduct(out.Item as StoredProduct);
+    const item = process.env.DATABASE_URL
+      ? (await postgres().query("SELECT document FROM store.products WHERE slug = $1", [slug])).rows[0]?.document
+      : (await ddb().send(new GetCommand({ TableName: table("products"), Key: { slug } }))).Item;
+    if (item) return normalizeProduct(item as StoredProduct);
     const empty = await productsTableIsEmpty();
     if (empty !== false) {
       const fallback = seedStoredProducts.find((p) => p.slug === slug);
@@ -167,7 +182,11 @@ export async function saveProduct(p: StoredProduct, actor: string): Promise<Stor
     throw new ValidationError(`Producto inválido: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
   }
   const item = { ...p, updatedAt: nowIso() } as StoredProduct;
-  await ddb().send(new PutCommand({ TableName: table("products"), Item: item }));
+  if (process.env.DATABASE_URL) {
+    await postgres().query("INSERT INTO store.products (document) VALUES ($1) ON CONFLICT (slug) DO UPDATE SET document = EXCLUDED.document", [item]);
+  } else {
+    await ddb().send(new PutCommand({ TableName: table("products"), Item: item }));
+  }
   await revalidate("products", `product:${item.slug}`, "catalog");
   await audit.log(actor, "product.save", "product", item.slug, { status: item.status, price: item.price });
   return item;
@@ -176,7 +195,13 @@ export async function saveProduct(p: StoredProduct, actor: string): Promise<Stor
 /** "Eliminar" archiva el producto (status=archived): conserva el historial de pedidos. */
 export async function deleteProduct(slug: string, actor: string): Promise<void> {
   try {
-    await ddb().send(
+    if (process.env.DATABASE_URL) {
+      const result = await postgres().query(
+        "UPDATE store.products SET document = document || $2::jsonb WHERE slug = $1",
+        [slug, { status: "archived", updatedAt: nowIso() }],
+      );
+      if (!result.rowCount) throw new NotFoundError(`El producto ${slug}`);
+    } else await ddb().send(
       new UpdateCommand({
         TableName: table("products"),
         Key: { slug },
@@ -203,18 +228,29 @@ export async function adjustStock(slug: string, option: string | "_", delta: num
   const key = stockKey(option === "_" ? undefined : option);
   const need = delta < 0 ? -delta : 0;
   try {
-    const out = await ddb().send(
-      new UpdateCommand({
-        TableName: table("products"),
-        Key: { slug },
-        UpdateExpression: "SET stockByOption.#o = if_not_exists(stockByOption.#o, :zero) + :d",
-        ConditionExpression: delta < 0 ? "attribute_exists(slug) AND stockByOption.#o >= :need" : "attribute_exists(slug)",
-        ExpressionAttributeNames: { "#o": key },
-        ExpressionAttributeValues: { ":d": delta, ":zero": 0, ...(delta < 0 ? { ":need": need } : {}) },
-        ReturnValues: "UPDATED_NEW",
-      }),
-    );
-    const stock = Number((out.Attributes?.stockByOption as Record<string, number> | undefined)?.[key] ?? 0);
+    let stock: number;
+    if (process.env.DATABASE_URL) {
+      const result = await postgres().query("SELECT store.adjust_stock($1, $2, $3) AS stock", [slug, key, delta]);
+      stock = result.rows[0].stock;
+      if (stock == null) {
+        const product = await postgres().query("SELECT 1 FROM store.products WHERE slug = $1", [slug]);
+        if (!product.rowCount) throw new NotFoundError(`El producto ${slug}`);
+        throw new InsufficientStockError(slug, key);
+      }
+    } else {
+      const out = await ddb().send(
+        new UpdateCommand({
+          TableName: table("products"),
+          Key: { slug },
+          UpdateExpression: "SET stockByOption.#o = if_not_exists(stockByOption.#o, :zero) + :d",
+          ConditionExpression: delta < 0 ? "attribute_exists(slug) AND stockByOption.#o >= :need" : "attribute_exists(slug)",
+          ExpressionAttributeNames: { "#o": key },
+          ExpressionAttributeValues: { ":d": delta, ":zero": 0, ...(delta < 0 ? { ":need": need } : {}) },
+          ReturnValues: "UPDATED_NEW",
+        }),
+      );
+      stock = Number((out.Attributes?.stockByOption as Record<string, number> | undefined)?.[key] ?? 0);
+    }
     await revalidate("products", `product:${slug}`);
     if (delta !== 0) await audit.log(actor, "stock.adjust", "product", slug, { option: key, delta, stock, ...(reason ? { reason } : {}) });
     return stock;
