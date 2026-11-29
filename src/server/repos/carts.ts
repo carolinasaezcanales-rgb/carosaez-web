@@ -8,6 +8,7 @@ import { ddb, table } from "@/server/aws";
 import { isAbandoned, itemsKey, summarizeCarts, type CartStats } from "@/server/carts/rules";
 import { lineId, MAX_QUANTITY } from "@/stores/cart";
 import type { CartSnapshot, Customer } from "../types";
+import { chargePrice } from "@/server/campaign";
 import { getProduct } from "./products";
 import { isConditionalFailure, normalizeEmail, nowIso, scanAll } from "./util";
 
@@ -47,7 +48,7 @@ async function priceItems(items: CartInputItem[]): Promise<CartSnapshot["items"]
       name: product.name,
       ...(opt ? { option: item.option } : {}),
       quantity: Math.min(MAX_QUANTITY, item.quantity),
-      unitPrice: product.price,
+      unitPrice: chargePrice(product).unitPrice,
       ...(product.images[0] ? { image: product.images[0] } : {}),
     });
   }

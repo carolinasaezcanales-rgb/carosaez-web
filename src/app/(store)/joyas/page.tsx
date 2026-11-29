@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { CampaignStrip } from "@/components/campaign/campaign-strip";
 import { JsonLd } from "@/components/content/json-ld";
 import { ShopExplorer } from "@/components/shop/shop-explorer";
 import { ShopStatic } from "@/components/shop/shop-static";
 import { categories, productHref, type Product } from "@/lib/catalog";
-import { getProducts } from "@/lib/data";
+import { getActiveCampaign, getProducts } from "@/lib/data";
 import { photos } from "@/lib/images";
 import { absoluteUrl, clip, DESCRIPTION_MAX, pageAlternates } from "@/lib/seo";
 import { site } from "@/lib/site";
@@ -50,7 +51,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function JoyasPage() {
-  const products = await getProducts();
+  const [products, campaign] = await Promise.all([getProducts(), getActiveCampaign()]);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -74,6 +75,7 @@ export default async function JoyasPage() {
   return (
     <>
       <JsonLd data={jsonLd} />
+      {campaign && <CampaignStrip campaign={campaign} />}
       {/* El explorador lee la URL (nuqs → useSearchParams) y solo se arma en el cliente: va dentro de Suspense
           con el catálogo completo renderizado en el servidor como fallback (H1, categorías y fichas en el HTML). */}
       <Suspense fallback={<ShopStatic products={products} />}>

@@ -1,3 +1,4 @@
+import { lastSaleDay } from "@/lib/campaign";
 import { productHref, toneLabels, type Category, type Material, type Product } from "@/lib/catalog";
 import { policy } from "@/lib/faq";
 import {
@@ -114,7 +115,8 @@ export function ProductJsonLd({
       priceCurrency: commerce.currency,
       // `validFrom` lo pide el informe "Fichas de comerciantes" de Search Console: la oferta rige desde la publicación de la joya.
       validFrom: product.releasedAt.slice(0, 10),
-      priceValidUntil: PRICE_VALID_UNTIL,
+      // En campaña el precio publicado es el rebajado: rige solo hasta el último día de la campaña.
+      priceValidUntil: product.promo ? lastSaleDay(product.promo) : PRICE_VALID_UNTIL,
       availability: product.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
       itemCondition: "https://schema.org/NewCondition",
       seller: { "@type": "Organization", "@id": ORGANIZATION_ID, name: BRAND_NAME },

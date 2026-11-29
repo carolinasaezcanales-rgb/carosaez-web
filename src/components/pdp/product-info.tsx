@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Sparkle } from "@/components/brand/sparkle";
 import { Reveal } from "@/components/motion/reveal";
 import { TextReveal } from "@/components/motion/text-reveal";
+import { PromoTag } from "@/components/campaign/promo-tag";
 import { ProductDetails } from "@/components/pdp/product-details";
 import { ProductPurchase } from "@/components/pdp/product-purchase";
 import { Price } from "@/components/ui/price";
@@ -109,6 +110,7 @@ export function ProductInfo({ product, collection, material, url }: ProductInfoP
             compareAt={product.compareAtPrice}
             className="text-[1.5rem] leading-none tracking-[-0.01em] text-ink"
           />
+          {product.promo && <PromoTag promo={product.promo} withName className="self-center" />}
           {savings > 0 && (
             <span className="eyebrow text-[0.5625rem] text-bronze">Ahorras {formatPrice(savings)}</span>
           )}

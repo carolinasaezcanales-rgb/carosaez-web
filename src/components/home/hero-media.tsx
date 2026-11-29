@@ -68,11 +68,13 @@ export type HeroScene = {
 };
 
 /** El video solo se pide cuando la página ya cargó y la persona puede verlo bien (sin "reducir movimiento", sin ahorro de datos, sin 2G/3G). */
-function useVideoAllowed() {
+function useVideoAllowed(desktopOnly: boolean) {
   const reduce = useReducedMotion();
   const [ok, setOk] = useState(false);
   useEffect(() => {
     if (reduce !== false) return;
+    // Escenas solo para escritorio: en pantallas angostas el bloque está oculto, así que el video no se pide.
+    if (desktopOnly && !window.matchMedia(DESKTOP).matches) return;
     const nav = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
     if (nav.connection?.saveData || /(^|-)(2g|3g)$/.test(nav.connection?.effectiveType ?? "")) return;
     if (document.readyState === "complete") {
@@ -82,23 +84,32 @@ function useVideoAllowed() {
     const onLoad = () => window.setTimeout(() => setOk(true), 400);
     window.addEventListener("load", onLoad, { once: true });
     return () => window.removeEventListener("load", onLoad);
-  }, [reduce]);
+  }, [reduce, desktopOnly]);
   return ok;
 }
+
+/** GIF transparente de 1 px: lo que "carga" un teléfono cuando las escenas son solo para escritorio. */
+const EMPTY_PIXEL = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
 const ROTATE_MS = 8000;
 
 export function HeroMedia({
   scenes,
   className,
+  desktopOnly = false,
 }: {
   scenes: HeroScene[];
   className?: string;
+  /**
+   * El bloque solo se muestra desde 1024 px (quien lo usa lo oculta con `max-lg:hidden`). Con esto, además,
+   * un teléfono no descarga ni la foto ni el video que no va a ver.
+   */
+  desktopOnly?: boolean;
 }) {
   const reduce = useReducedMotion();
   const { scrollY } = useScroll();
   const y = useTransform(scrollY, [0, 1000], reduce ? ["0%", "0%"] : ["0%", "8%"]);
-  const allowVideo = useVideoAllowed();
+  const allowVideo = useVideoAllowed(desktopOnly);
   const [active, setActive] = useState(0);
   const [ready, setReady] = useState<boolean[]>(() => scenes.map(() => false));
   const videos = useRef<(HTMLVideoElement | null)[]>([]);
@@ -142,7 +153,9 @@ export function HeroMedia({
   const first = rendered[0];
   if (first) {
     preload(first.desktopImg.src, { as: "image", imageSrcSet: first.desktopImg.srcSet, imageSizes: first.desktopImg.sizes, fetchPriority: "high", media: DESKTOP });
-    preload(first.mobileImg.src, { as: "image", imageSrcSet: first.mobileImg.srcSet, imageSizes: first.mobileImg.sizes, fetchPriority: "high", media: MOBILE });
+    if (!desktopOnly) {
+      preload(first.mobileImg.src, { as: "image", imageSrcSet: first.mobileImg.srcSet, imageSizes: first.mobileImg.sizes, fetchPriority: "high", media: MOBILE });
+    }
   }
 
   return (
@@ -181,9 +194,9 @@ export function HeroMedia({
                     <source media={DESKTOP} srcSet={desktopImg.srcSet} sizes={desktopImg.sizes} />
                     <img
                       alt={isActive ? scene.alt : ""}
-                      src={mobileImg.src}
-                      srcSet={mobileImg.srcSet}
-                      sizes={mobileImg.sizes}
+                      src={desktopOnly ? EMPTY_PIXEL : mobileImg.src}
+                      srcSet={desktopOnly ? undefined : mobileImg.srcSet}
+                      sizes={desktopOnly ? undefined : mobileImg.sizes}
                       loading={lead ? "eager" : "lazy"}
                       fetchPriority={lead ? "high" : "low"}
                       decoding="async"

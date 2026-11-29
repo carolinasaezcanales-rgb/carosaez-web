@@ -168,6 +168,18 @@ function OrderSummaryCard({ summary }: { summary: ReturnType<typeof summarize> }
         <ShippingEstimator className="mt-7 border-t border-line pt-6" />
 
         <dl className="mt-8 space-y-3.5 border-t border-line pt-6 text-[0.875rem]">
+          {summary.savings > 0 && (
+            <>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-taupe">Precio normal</dt>
+                <dd className="text-taupe tabular-nums line-through">{formatPrice(summary.subtotal + summary.savings)}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-bronze">Descuento {summary.savingsLabel}</dt>
+                <dd className="text-bronze tabular-nums">−{formatPrice(summary.savings)}</dd>
+              </div>
+            </>
+          )}
           <div className="flex items-baseline justify-between gap-4">
             <dt className="text-taupe">Subtotal</dt>
             <dd className="text-ink tabular-nums">{formatPrice(summary.subtotal)}</dd>
@@ -211,7 +223,9 @@ function OrderSummaryCard({ summary }: { summary: ReturnType<typeof summarize> }
           Finalizar compra
         </ButtonLink>
         <p className="mt-4 text-center text-[0.75rem] leading-relaxed text-taupe">
-          ¿Tienes un código de descuento? Lo agregas en el siguiente paso.
+          {summary.savings > 0
+            ? `Tu descuento ${summary.savingsLabel} ya está aplicado: no necesitas ningún código.`
+            : "¿Tienes un código de descuento? Lo agregas en el siguiente paso."}
         </p>
 
         <ul className="mt-8 grid gap-3.5 border-t border-line pt-7">

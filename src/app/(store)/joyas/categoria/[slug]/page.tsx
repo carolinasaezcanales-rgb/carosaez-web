@@ -2,13 +2,14 @@ import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CampaignStrip } from "@/components/campaign/campaign-strip";
 import { JsonLd } from "@/components/content/json-ld";
 import { Stagger, StaggerItem } from "@/components/motion/reveal";
 import { ProductCard } from "@/components/product/product-card";
 import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/ui/page-header";
 import { productHref } from "@/lib/catalog";
-import { getCategories, getProducts } from "@/lib/data";
+import { getActiveCampaign, getCategories, getProducts } from "@/lib/data";
 import { guideForCategory, guideHref } from "@/lib/guides";
 import { absoluteUrl, categorySeo, pageAlternates } from "@/lib/seo";
 import { site } from "@/lib/site";
@@ -59,7 +60,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function CategoryPage({ params }: Props) {
   const { slug } = await params;
-  const [categories, allProducts] = await Promise.all([getCategories(), getProducts()]);
+  const [categories, allProducts, campaign] = await Promise.all([getCategories(), getProducts(), getActiveCampaign()]);
   const category = categories.find((item) => item.slug === slug);
   if (!category) notFound();
 
@@ -101,6 +102,11 @@ export default async function CategoryPage({ params }: Props) {
         breadcrumbs={[{ label: "Inicio", href: "/" }, { label: "Joyas", href: "/joyas" }, { label: category.name }]}
         compact
       />
+      {campaign && (
+        <div className="mb-10 border-t border-line md:mb-14">
+          <CampaignStrip campaign={campaign} />
+        </div>
+      )}
 
       <section aria-label={category.name} className="pb-24 md:pb-32">
         <Container>

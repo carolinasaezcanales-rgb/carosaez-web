@@ -8,6 +8,7 @@
 import { sendMail } from "@/server/mail";
 import { listAbandonedCarts, recordReminderSent, type CartRecord } from "@/server/repos/carts";
 import { getDiscount } from "@/server/repos/discounts";
+import { chargePrice } from "@/server/campaign";
 import { getProduct } from "@/server/repos/products";
 import { getSubscriber } from "@/server/repos/subscribers";
 import type { CartSnapshot } from "@/server/types";
@@ -35,7 +36,7 @@ async function stillAvailable(items: CartSnapshot["items"]): Promise<CartSnapsho
     if (!product || product.status !== "active") continue;
     const stock = product.stockByOption[product.option ? (item.option ?? "") : "_"] ?? 0;
     if (stock <= 0) continue;
-    out.push({ ...item, name: product.name, unitPrice: product.price, ...(product.images[0] ? { image: product.images[0] } : {}) });
+    out.push({ ...item, name: product.name, unitPrice: chargePrice(product).unitPrice, ...(product.images[0] ? { image: product.images[0] } : {}) });
   }
   return out;
 }

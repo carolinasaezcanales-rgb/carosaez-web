@@ -9,6 +9,7 @@
  */
 import type { StaticImageData } from "next/image";
 import type { StoredProduct } from "@/server/types";
+import { priceInCampaign } from "@/lib/campaign";
 import type { Badge, CategorySlug, CollectionSlug, MaterialSlug, Product, ProductImage } from "@/lib/catalog";
 import { photos, productPhotoByFile } from "@/lib/images";
 
@@ -40,7 +41,12 @@ function resolveImages(keys: string[], mediaBase: string): Product["images"] {
   return [first, found[1] ?? first, ...found.slice(2)];
 }
 
-export function toProduct(stored: StoredProduct, mediaBase = ""): Product {
+/**
+ * `at` (ms): instante con el que se resuelve la campaña de precios vigente. Sin `at` el producto sale con su
+ * precio de lista (catálogos PDF, panel). Quien llama decide de dónde sale la hora (ver `@/lib/data`).
+ */
+export function toProduct(stored: StoredProduct, mediaBase = "", at?: number): Product {
+  const promo = at === undefined ? null : priceInCampaign(stored.slug, stored.price, at);
   const stockByOption = stored.stockByOption ?? {};
   const stock = Object.values(stockByOption).reduce((sum, units) => sum + Math.max(0, units), 0);
   return {
@@ -51,8 +57,12 @@ export function toProduct(stored: StoredProduct, mediaBase = ""): Product {
     name: stored.name,
     tagline: stored.tagline,
     description: stored.description,
-    price: stored.price,
-    compareAtPrice: stored.compareAtPrice,
+    price: promo ? promo.price : stored.price,
+    // En campaña el «antes» es el precio de lista (o el comparativo que ya tuviera, si era mayor).
+    compareAtPrice: promo ? Math.max(stored.price, stored.compareAtPrice ?? 0) : stored.compareAtPrice,
+    ...(promo
+      ? { promo: { campaign: promo.campaign, name: promo.name, percent: promo.percent, startsAt: promo.startsAt, endsAt: promo.endsAt } }
+      : {}),
     category: stored.category as CategorySlug,
     collection: stored.collection as CollectionSlug,
     material: stored.material as MaterialSlug,
@@ -73,6 +83,6 @@ export function toProduct(stored: StoredProduct, mediaBase = ""): Product {
   };
 }
 
-export function toProducts(list: StoredProduct[], mediaBase = ""): Product[] {
-  return list.map((stored) => toProduct(stored, mediaBase));
+export function toProducts(list: StoredProduct[], mediaBase = "", at?: number): Product[] {
+  return list.map((stored) => toProduct(stored, mediaBase, at));
 }

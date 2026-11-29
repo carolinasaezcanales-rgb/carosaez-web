@@ -9,7 +9,7 @@ import { AccountButton } from "@/components/account/account-button";
 import { Wordmark } from "@/components/brand/logo";
 import { Sparkle } from "@/components/brand/sparkle";
 import { MegaMenu } from "@/components/layout/mega-menu";
-import { mainNav } from "@/lib/site";
+import { useMainNav } from "@/components/layout/use-main-nav";
 import { cn } from "@/lib/utils";
 import { useCartSummary } from "@/stores/cart";
 import { useUI } from "@/stores/ui";
@@ -56,6 +56,7 @@ export function SiteHeader() {
   });
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const nav = useMainNav();
 
   return (
     <motion.header
@@ -128,8 +129,8 @@ export function SiteHeader() {
       </div>
 
       <nav aria-label="Principal" className="hidden lg:block">
-        <ul className="flex h-11 items-center justify-center gap-14">
-          {mainNav.map((item) => {
+        <ul className="flex h-11 items-center justify-center gap-10 xl:gap-14">
+          {nav.map((item) => {
             const active = isActive(item.href);
             return (
               <li key={item.href} onMouseEnter={() => setMegaOpen(item.href === "/joyas")}>
@@ -140,10 +141,11 @@ export function SiteHeader() {
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "eyebrow relative block py-2 text-[0.6875rem] transition-colors duration-300 hover:text-ink",
-                    active ? "text-ink" : "text-taupe",
+                    // El enlace de la campaña vigente va destacado (bronce y más peso).
+                    item.accent ? "font-semibold text-bronze" : active ? "text-ink" : "text-taupe",
                   )}
                 >
-                  {item.spark && <Sparkle className="mr-1.5 mb-[0.2em] inline-block size-2 text-gold-deep" />}
+                  {(item.spark || item.accent) && <Sparkle className="mr-1.5 mb-[0.2em] inline-block size-2 text-gold-deep" />}
                   {item.label}
                   {active && (
                     <motion.span

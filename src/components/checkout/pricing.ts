@@ -5,6 +5,7 @@
  * mostrar totales al instante y la Server Action `placeOrder` lo vuelve a
  * ejecutar en el servidor con los precios del catálogo (nunca los del cliente).
  */
+import type { ProductPromo, PublicCampaign } from "@/lib/campaign";
 import { getMaterial, getProductBySlug, optionStock, type Product } from "@/lib/catalog";
 import { METROPOLITAN_REGION } from "@/lib/chile";
 import { commerce } from "@/lib/site";
@@ -45,6 +46,9 @@ export type PricedLine = {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  /** Precio de lista por unidad cuando una campaña rebaja la línea (`unitPrice` ya es el rebajado). */
+  listPrice?: number;
+  promo?: ProductPromo;
 };
 
 export type ShippingQuote = {
@@ -69,6 +73,12 @@ export type OrderQuote = {
   problems: string[];
   count: number;
   subtotal: number;
+  /** Ahorro de la campaña vigente, ya incluido en `subtotal` (lista − rebajado, por todas las unidades). */
+  savings: number;
+  /** Nombre de la campaña que produjo el ahorro («Black Friday»). */
+  savingsLabel?: string;
+  /** Parte del subtotal sobre la que puede actuar un código de descuento (0 si toda la bolsa va rebajada por una campaña que no se combina con códigos). */
+  codeSubtotal: number;
   discount: AppliedDiscount | null;
   shippingOptions: ShippingQuote[];
   shipping: ShippingQuote | null;
@@ -154,7 +164,10 @@ export function quoteOrder({
   shippingId,
   shippingRate,
   regionId,
+  campaign,
 }: {
+  /** Campaña de precios vigente (del `CatalogProvider`); decide si los códigos se suman a las líneas rebajadas. */
+  campaign?: PublicCampaign | null;
   /** Catálogo vigente (del `CatalogProvider`). */
   products: readonly Product[];
   items: OrderItemInput[];
@@ -201,20 +214,29 @@ export function quoteOrder({
       quantity: item.quantity,
       unitPrice: product.price,
       lineTotal: product.price * item.quantity,
+      ...(product.promo && product.compareAtPrice && product.compareAtPrice > product.price
+        ? { listPrice: product.compareAtPrice, promo: product.promo }
+        : {}),
     });
   }
 
   const count = lines.reduce((total, line) => total + line.quantity, 0);
   const subtotal = lines.reduce((total, line) => total + line.lineTotal, 0);
+  const savings = lines.reduce((total, line) => total + (line.listPrice ? (line.listPrice - line.unitPrice) * line.quantity : 0), 0);
+  // Los códigos no se suman a las líneas que la campaña ya rebajó (misma regla que `codeEligibleSubtotal` en el servidor).
+  const codeSubtotal =
+    campaign && !campaign.combinableWithCodes
+      ? lines.reduce((total, line) => total + (line.promo ? 0 : line.lineTotal), 0)
+      : subtotal;
 
   const found = findDiscount(discountCode, discountInfo);
   const discount =
-    found && subtotal > 0
+    found && codeSubtotal > 0
       ? {
           code: found.code,
           percent: found.percent,
           label: found.label,
-          amount: Math.min(subtotal, found.kind === "percent" ? Math.round((subtotal * found.value) / 100) : found.value),
+          amount: Math.min(codeSubtotal, found.kind === "percent" ? Math.round((codeSubtotal * found.value) / 100) : found.value),
         }
       : null;
 
@@ -227,6 +249,9 @@ export function quoteOrder({
     problems,
     count,
     subtotal,
+    savings,
+    ...(savings > 0 ? { savingsLabel: lines.find((line) => line.promo)?.promo?.name } : {}),
+    codeSubtotal,
     discount,
     shippingOptions: options,
     shipping,

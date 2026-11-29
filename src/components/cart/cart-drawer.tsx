@@ -151,6 +151,12 @@ function CartPanel({ onClose }: { onClose: () => void }) {
 
       {hasLines && (
         <footer className="shrink-0 border-t border-line bg-cream px-6 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-8 sm:pb-7">
+          {summary.savings > 0 && (
+            <p className="mb-3 flex items-baseline justify-between gap-4 text-[0.8125rem] text-bronze">
+              <span>Descuento {summary.savingsLabel} aplicado</span>
+              <span className="tabular-nums">−{formatPrice(summary.savings)}</span>
+            </p>
+          )}
           <div className="flex items-baseline justify-between gap-4">
             <span className="eyebrow text-[0.625rem] text-ink">Subtotal</span>
             <span className="font-serif text-[1.6rem] leading-none text-ink tabular-nums">

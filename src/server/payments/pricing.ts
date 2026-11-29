@@ -2,7 +2,9 @@
  * Cotización AUTORITATIVA del pedido en el servidor. Los precios, el stock, el descuento y el envío
  * se resuelven aquí contra el repositorio; del cliente solo se aceptan slug, opción y cantidad.
  */
+import { activeCampaign, CHARGE_GRACE_MS } from "@/lib/campaign";
 import { commerce } from "@/lib/site";
+import { chargePrice } from "@/server/campaign";
 import { lineId, MAX_QUANTITY } from "@/stores/cart";
 import { getProduct } from "@/server/repos/products";
 import { getSettings } from "@/server/repos/settings";
@@ -60,27 +62,55 @@ export async function priceLines(
       return { ok: false, field: "items", message: "No pudimos cotizar tu pedido. Inténtalo de nuevo." };
     }
     weightGrams += (product.weightGrams > 0 ? product.weightGrams : DEFAULT_UNIT_GRAMS) * item.quantity;
+    // Con campaña vigente se cobra el precio rebajado (la misma regla que muestra la vitrina).
+    const { unitPrice, promo } = chargePrice(product);
     lines.push({
       slug: product.slug,
       name: product.name,
       option: opt ? item.option : undefined,
-      unitPrice: product.price,
+      unitPrice,
       quantity: item.quantity,
-      lineTotal: product.price * item.quantity,
+      lineTotal: unitPrice * item.quantity,
       image: product.images[0],
+      ...(promo ? { listPrice: promo.listPrice, promo: { campaign: promo.campaign, percent: promo.percent } } : {}),
     });
   }
   if (lines.length === 0) return { ok: false, field: "items", message: "Tu bolsa está vacía." };
   return { ok: true, lines, subtotal: lines.reduce((total, line) => total + line.lineTotal, 0), weightGrams };
 }
 
-/** Descuento validado contra la tabla de descuentos (vigencia, usos, mínimo). */
+/**
+ * Parte del subtotal sobre la que puede actuar un código: con una campaña que no se combina con códigos,
+ * solo las líneas que la campaña no rebajó.
+ */
+export function codeEligibleSubtotal(lines: OrderLine[]): { amount: number; campaign: string | null } {
+  const campaign = activeCampaign(Date.now(), CHARGE_GRACE_MS);
+  if (!campaign || campaign.combinableWithCodes) {
+    return { amount: lines.reduce((total, line) => total + line.lineTotal, 0), campaign: null };
+  }
+  const hasPromo = lines.some((line) => line.promo);
+  return {
+    amount: lines.reduce((total, line) => total + (line.promo ? 0 : line.lineTotal), 0),
+    campaign: hasPromo ? campaign.name : null,
+  };
+}
+
+/**
+ * Descuento validado contra la tabla de descuentos (vigencia, usos, mínimo). `subtotal` es la parte del pedido
+ * sobre la que actúa el código (ver `codeEligibleSubtotal`); `campaignName` va cuando hay líneas rebajadas por
+ * una campaña que no se combina con códigos.
+ */
+// El monto del código se calcula sobre `subtotal` (la parte no rebajada), nunca sobre el pedido completo.
 export async function priceDiscount(
   code: string | undefined,
   subtotal: number,
   email?: string,
+  campaignName?: string | null,
 ): Promise<{ ok: true; discount?: Order["discount"] } | Fail> {
   if (!code) return { ok: true };
+  // Todo el pedido ya va rebajado por la campaña: el código no tiene sobre qué actuar y se ignora (el resumen
+  // del checkout tampoco lo muestra), en vez de frenar la compra con un error.
+  if (campaignName && subtotal <= 0) return { ok: true };
   const result = await validateDiscount(code, subtotal);
   if (!result.ok) return { ok: false, field: "discountCode", message: result.message ?? "Este código no es válido." };
   // Códigos de bienvenida: solo para quien aún no ha comprado (se mira la ficha del correo del pedido).
@@ -105,7 +135,8 @@ export async function priceOrder(data: CheckoutData): Promise<{ ok: true; quote:
   if (!priced.ok) return priced;
   const { lines, subtotal, weightGrams } = priced;
 
-  const disc = await priceDiscount(data.discountCode, subtotal, data.email);
+  const eligible = codeEligibleSubtotal(lines);
+  const disc = await priceDiscount(data.discountCode, eligible.amount, data.email, eligible.campaign);
   if (!disc.ok) return disc;
   const discount = disc.discount;
 

@@ -60,7 +60,14 @@ export const commerce = {
   } as Record<string, { percent: number; label: string; firstPurchaseOnly?: boolean }>,
 } as const;
 
-export type NavLink = { label: string; href: string; /** Marca con estrella (p. ej. Luma). */ spark?: boolean };
+export type NavLink = {
+  label: string;
+  href: string;
+  /** Marca con estrella (p. ej. Luma). */
+  spark?: boolean;
+  /** Enlace destacado de una campaña vigente (Black Friday). */
+  accent?: boolean;
+};
 
 export const mainNav: NavLink[] = [
   { label: "Inicio", href: "/" },

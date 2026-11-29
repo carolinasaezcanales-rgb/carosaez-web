@@ -90,13 +90,24 @@ export function lineLimit(line: Pick<CartLine, "product" | "option">) {
   return Math.max(0, Math.min(MAX_QUANTITY, optionStock(line.product, line.option)));
 }
 
+/** Lo que la clienta ahorra en una línea por la campaña vigente (0 si la joya no está rebajada). */
+export function lineSavings(line: Pick<CartLine, "product" | "quantity">) {
+  const { promo, compareAtPrice, price } = line.product;
+  return promo && compareAtPrice && compareAtPrice > price ? (compareAtPrice - price) * line.quantity : 0;
+}
+
 export function summarize(lines: CartLine[], freeShippingThreshold: number = commerce.freeShippingThreshold) {
   const count = lines.reduce((total, line) => total + line.quantity, 0);
   const subtotal = lines.reduce((total, line) => total + line.lineTotal, 0);
   const remaining = Math.max(0, freeShippingThreshold - subtotal);
+  // Ahorro de la campaña vigente (precio de lista − precio rebajado), ya incluido en el subtotal.
+  const savings = lines.reduce((total, line) => total + lineSavings(line), 0);
   return {
     count,
     subtotal,
+    savings,
+    /** Nombre de la campaña que produjo el ahorro («Black Friday»), si la hay. */
+    savingsLabel: lines.find((line) => line.product.promo && lineSavings(line) > 0)?.product.promo?.name,
     freeShippingRemaining: remaining,
     freeShippingProgress: Math.min(1, subtotal / freeShippingThreshold),
     qualifiesForFreeShipping: subtotal > 0 && remaining === 0,

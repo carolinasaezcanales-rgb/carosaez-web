@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
-import { formatPrice } from "@/lib/format";
+import { Price } from "@/components/ui/price";
 import { cn } from "@/lib/utils";
 
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -14,6 +14,8 @@ export type HotspotProduct = {
   name: string;
   href: string;
   price: number;
+  /** Precio de lista, si una campaña rebaja la joya (`price` es el rebajado). */
+  compareAtPrice?: number;
   material: string;
   image: StaticImageData;
 };
@@ -168,7 +170,7 @@ export function HeroHotspot({
                 <span className="eyebrow block text-[0.5rem] text-taupe">{product.material}</span>
                 <span className="mt-1 block font-serif text-[1rem] leading-tight text-ink">{product.name}</span>
                 <span className="mt-2 flex items-center justify-between gap-3">
-                  <span className="text-[0.8125rem] text-ink tabular-nums">{formatPrice(product.price)}</span>
+                  <Price amount={product.price} compareAt={product.compareAtPrice} className="text-[0.8125rem] text-ink" />
                   <span className="eyebrow inline-flex items-center gap-1.5 text-[0.5625rem] text-bronze">
                     Ver joya
                     <ArrowRight

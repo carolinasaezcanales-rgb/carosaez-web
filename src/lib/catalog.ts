@@ -9,6 +9,7 @@
  * argumento en vez de leer un arreglo global.
  */
 import type { StaticImageData } from "next/image";
+import type { ProductPromo } from "@/lib/campaign";
 import { photos } from "@/lib/images";
 import { normalize } from "@/lib/utils";
 
@@ -35,6 +36,8 @@ export type Product = {
   description: string;
   price: number;
   compareAtPrice?: number;
+  /** Campaña vigente que rebaja esta joya (`price` ya es el precio rebajado y `compareAtPrice` el de lista). */
+  promo?: ProductPromo;
   category: CategorySlug;
   collection: CollectionSlug;
   material: MaterialSlug;

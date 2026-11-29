@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ViewTransition } from "react";
+import { PromoSticker } from "@/components/campaign/promo-sticker";
 import { QuickAdd } from "@/components/product/quick-add";
 import { WishlistButton } from "@/components/product/wishlist-button";
 import { Price } from "@/components/ui/price";
@@ -67,8 +68,15 @@ export function ProductCard({
           />
         </Link>
 
+        {product.promo && <PromoSticker promo={product.promo} className="absolute top-2 left-2 z-[1] size-[4.25rem] sm:top-2.5 sm:left-2.5 sm:size-[5.5rem]" />}
         {(product.badges.length > 0 || product.stock <= 0) && (
-          <div className="pointer-events-none absolute top-3 left-3 flex flex-col items-start gap-1.5">
+          <div
+            className={cn(
+              "pointer-events-none absolute left-3 flex flex-col items-start gap-1.5",
+              // Con pegatina de campaña, las etiquetas bajan para no quedar debajo de ella.
+              product.promo ? "top-[5.1rem] sm:top-[6.6rem]" : "top-3",
+            )}
+          >
             {product.stock <= 0 && (
               <span className="rounded-full bg-ink/85 px-2.5 py-1 text-[0.5625rem] font-medium tracking-[0.2em] text-cream uppercase backdrop-blur-md">
                 Agotado

@@ -14,9 +14,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
   );
   if (!rows.length) return new Response(null, { status: 404 });
   const { content_type, sha256, size } = rows[0];
+  // Los nombres llevan un hash del contenido (…-78f16ed4.avif): si la foto cambia, cambia el nombre. Por eso el
+  // navegador y el CDN pueden guardarla un año sin volver a preguntar. Sin hash en el nombre, una hora.
+  const hashed = /-[0-9a-f]{8,}\.[a-z0-9]+$/.test(key);
   const headers = new Headers({
     "Content-Type": content_type, ETag: `"${sha256}"`,
-    "Cache-Control": "public, max-age=3600", "Accept-Ranges": "bytes",
+    "Cache-Control": hashed ? "public, max-age=31536000, immutable" : "public, max-age=3600", "Accept-Ranges": "bytes",
     "X-Content-Type-Options": "nosniff",
   });
   if (request.headers.get("if-none-match") === headers.get("etag")) return new Response(null, { status: 304, headers });

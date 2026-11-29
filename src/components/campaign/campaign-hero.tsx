@@ -1,0 +1,130 @@
+import { ArrowRight, Gift, ShoppingBag, Truck } from "lucide-react";
+import { Sparkle } from "@/components/brand/sparkle";
+import { CAMPAIGN_CATALOG_ID } from "@/components/campaign/campaign-banner";
+import { CampaignTimer } from "@/components/campaign/campaign-timer";
+import { campaignCopy } from "@/components/campaign/copy";
+import { HeroMedia, type HeroScene } from "@/components/home/hero-media";
+import { Reveal } from "@/components/motion/reveal";
+import { ButtonLink } from "@/components/ui/button";
+import { Container } from "@/components/ui/container";
+import type { PublicCampaign } from "@/lib/campaign";
+import { formatPrice } from "@/lib/format";
+
+/**
+ * Portada de campaña (Black Friday): reemplaza a la portada habitual mientras la campaña está vigente.
+ * Fondo oscuro, el nombre de la campaña en grande, la rebaja máxima, la cuenta regresiva y las mismas escenas
+ * (foto, video y joya comprable) de la portada de siempre, solo en escritorio. En teléfono y tablet va solo el
+ * mensaje: tiene que verse completo, con su botón, sin deslizar. Server Component: el reloj vive en
+ * `CampaignTimer` (cliente).
+ */
+export function CampaignHero({
+  campaign,
+  scenes,
+  freeShippingThreshold,
+  heading = "Joyas de acero quirúrgico y plata 925",
+}: {
+  campaign: PublicCampaign;
+  scenes: HeroScene[];
+  freeShippingThreshold: number;
+  /** Texto del H1 (la línea pequeña sobre el titular). La portada conserva el de la tienda; la página de la campaña usa el suyo. */
+  heading?: string;
+}) {
+  const copy = campaignCopy(campaign);
+  const [first, ...rest] = campaign.name.split(" ");
+  const trust = [
+    { icon: ShoppingBag, label: "La rebaja se aplica sola en tu bolsa" },
+    { icon: Gift, label: "Caja de regalo" },
+    { icon: Truck, label: `Envío gratis sobre ${formatPrice(freeShippingThreshold)}` },
+  ];
+
+  return (
+    <section className="relative isolate overflow-hidden bg-ink text-cream">
+      <div
+        aria-hidden
+        className="absolute inset-0 -z-10 bg-[radial-gradient(70%_90%_at_18%_8%,rgba(201,169,100,0.2),transparent_62%),radial-gradient(60%_80%_at_0%_100%,rgba(135,103,74,0.3),transparent_66%),linear-gradient(180deg,#2a221c_0%,#1c1612_100%)]"
+      />
+      <Sparkle aria-hidden className="absolute top-[7%] left-[46%] size-4 animate-twinkle text-gold/70 max-lg:hidden" />
+      <Sparkle aria-hidden className="absolute top-8 right-6 size-3.5 animate-twinkle text-gold/70 lg:hidden" />
+
+      <Container className="relative z-10 lg:grid lg:min-h-[calc(100svh-10.25rem)] lg:grid-cols-12 lg:items-center">
+        <div className="pt-9 pb-12 sm:pt-12 lg:col-span-6 lg:py-10">
+          <Reveal y={12} delay={0.05}>
+            {/* El H1 conserva lo que vende la tienda (posicionamiento); el nombre de la campaña es el titular visual. */}
+            <h1 className="eyebrow flex items-center gap-3 text-[0.5625rem] text-cream/70 sm:text-[0.625rem]">
+              <Sparkle className="size-2.5 shrink-0 text-gold" />
+              {heading}
+            </h1>
+          </Reveal>
+
+          {/* Afiche: el nombre de la campaña y, a su lado (debajo en pantallas angostas), la rebaja máxima. */}
+          <Reveal y={18} delay={0.12}>
+            {/* Tamaños en vw con tope: el afiche ocupa ~48 % del ancho y nunca llega a la ola de la foto (≈57 %). */}
+            <div className="mt-4 lg:flex lg:items-end lg:gap-[min(2.4vw,2.25rem)]">
+              <p className="shrink-0 font-serif text-[clamp(4.6rem,23vw,7rem)] leading-[0.84] tracking-[-0.03em] lg:text-[clamp(6rem,11.2vw,11.25rem)]">
+                <span className="block text-cream">{first}</span>
+                {rest.length > 0 && <em className="-mt-[0.02em] block pb-[0.08em] text-gold">{rest.join(" ")}</em>}
+              </p>
+              <div className="mt-5 border-t border-cream/15 pt-5 lg:mt-0 lg:mb-[min(1.1vw,1rem)] lg:shrink-0 lg:border-t-0 lg:border-l lg:border-gold/45 lg:pt-1 lg:pb-1 lg:pl-[min(2.4vw,2.25rem)]">
+                <p className="eyebrow text-[0.625rem] text-gold-light sm:text-[0.6875rem] lg:text-[0.5625rem] xl:text-[0.625rem]">Toda la tienda</p>
+                <p className="mt-1 font-serif text-cream max-lg:flex max-lg:items-baseline max-lg:gap-x-3 lg:mt-2">
+                  <em className="block text-[1.5rem] lg:text-[clamp(1.25rem,0.4rem+1.3vw,2rem)] lg:leading-none">hasta</em>
+                  {/* Cifras alineadas (no las antiguas de Playfair, que cuelgan bajo la línea): el número se ve entero y más grande. */}
+                  <strong className="block text-[clamp(4.5rem,21vw,6rem)] leading-[0.86] font-normal tracking-[-0.03em] text-gold lining-nums lg:my-[0.06em] lg:text-[clamp(4.25rem,8vw,7.25rem)] lg:leading-[0.9]">
+                    {campaign.maxPercent}%
+                  </strong>
+                  <em className="block text-[1.5rem] lg:text-[clamp(1.25rem,0.4rem+1.3vw,2rem)] lg:leading-none">de descuento</em>
+                </p>
+              </div>
+            </div>
+          </Reveal>
+
+          <Reveal y={14} delay={0.3}>
+            <div className="mt-6 grid gap-x-10 gap-y-5 lg:mt-7 lg:border-t lg:border-cream/15 lg:pt-6 xl:grid-cols-[minmax(0,1fr)_17rem] xl:items-center">
+              <p className="max-w-[30rem] text-[0.95rem] leading-relaxed text-cream/80 max-sm:hidden lg:text-[1rem]">
+                {copy.gifts}: una semana completa, {copy.until.toLowerCase()}.
+              </p>
+              <CampaignTimer endsAt={campaign.endsAt} label="Termina en" className="sm:max-w-[22rem] lg:max-w-[17rem] xl:max-w-none" />
+            </div>
+          </Reveal>
+
+          <Reveal y={14} delay={0.52} className="mt-7 flex flex-col gap-3 sm:flex-row">
+            {/* El catálogo completo de la campaña va justo debajo de esta portada. */}
+            <ButtonLink href={`#${CAMPAIGN_CATALOG_ID}`} variant="gold" size="lg" className="w-full sm:w-auto">
+              Ver todas las ofertas
+              <ArrowRight strokeWidth={1.3} />
+            </ButtonLink>
+            <ButtonLink
+              href="/joyas/categoria/sets"
+              variant="ghost"
+              size="lg"
+              // Entre 1024 y 1279 px la columna es angosta y el sello de la foto queda encima: ahí va un solo botón.
+              className="w-full border border-cream/30 text-cream hover:border-gold hover:text-gold sm:w-auto lg:max-xl:hidden"
+            >
+              Sets de regalo
+            </ButtonLink>
+          </Reveal>
+
+          <Reveal y={10} delay={0.66}>
+            <p className="mt-5 text-[0.8125rem] leading-relaxed text-cream/75 sm:hidden">
+              {copy.gifts}, {copy.until.toLowerCase()}.
+            </p>
+            <ul className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-cream/15 pt-5 lg:mt-8">
+              {trust.map(({ icon: Icon, label }) => (
+                <li key={label} className="flex items-center gap-2.5 text-[0.6875rem] tracking-[0.06em] text-cream/70">
+                  <Icon aria-hidden className="size-3.5 text-gold" strokeWidth={1.2} />
+                  {label}
+                </li>
+              ))}
+            </ul>
+          </Reveal>
+        </div>
+      </Container>
+
+      {/* La foto y el video de la modelo van solo en escritorio (al lado del mensaje). En teléfono y tablet la portada
+          es el mensaje de la campaña y nada más: ni se muestran ni se descargan. */}
+      {scenes.length > 0 && (
+        <HeroMedia scenes={scenes} desktopOnly className="max-lg:hidden lg:absolute lg:inset-y-0 lg:right-0 lg:w-[46vw]" />
+      )}
+    </section>
+  );
+}

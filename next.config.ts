@@ -48,6 +48,12 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    return [
+      // La campaña vive en /black-friday; así también funciona escrito todo junto. Temporal: la página solo existe en campaña.
+      { source: "/blackfriday", destination: "/black-friday", permanent: false },
+    ];
+  },
 };
 
 export default nextConfig;

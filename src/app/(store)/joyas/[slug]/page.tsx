@@ -134,6 +134,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
               slides={slides}
               productName={product.name}
               transitionName={productTransitionName(product.slug)}
+              promo={product.promo}
               className="max-lg:-mx-[clamp(1.25rem,4vw,3.5rem)] lg:col-span-7"
             />
 

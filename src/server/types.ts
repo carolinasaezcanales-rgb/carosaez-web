@@ -25,6 +25,10 @@ export type OrderLine = {
   quantity: number;
   lineTotal: number;
   image?: string;
+  /** Precio de lista por unidad cuando la línea se vendió rebajada por una campaña (`unitPrice` es lo cobrado). */
+  listPrice?: number;
+  /** Campaña que rebajó la línea (p. ej. `black-friday-2026`) y su porcentaje. */
+  promo?: { campaign: string; percent: number };
 };
 
 export type Carrier = "chilexpress" | "bluex" | "retiro" | "propio";

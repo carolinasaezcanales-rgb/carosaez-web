@@ -7,6 +7,7 @@
  * tras `revalidateTag`. Sin proveedor (rutas del admin) la lista queda vacía.
  */
 import { createContext, useContext, useMemo, type ReactNode } from "react";
+import type { PublicCampaign } from "@/lib/campaign";
 import type { Product } from "@/lib/catalog";
 import type { CatalogSnapshot } from "@/lib/data";
 
@@ -16,9 +17,11 @@ type CatalogValue = {
   lowStockThreshold: number;
   freeShippingThreshold: number;
   announcement?: string;
+  /** Campaña de precios vigente (Black Friday…), o `null`. */
+  campaign: PublicCampaign | null;
 };
 
-const EMPTY: CatalogValue = { products: [], bySlug: new Map(), lowStockThreshold: 3, freeShippingThreshold: 40000 };
+const EMPTY: CatalogValue = { products: [], bySlug: new Map(), lowStockThreshold: 3, freeShippingThreshold: 40000, campaign: null };
 
 const CatalogContext = createContext<CatalogValue>(EMPTY);
 
@@ -30,6 +33,7 @@ export function CatalogProvider({ snapshot, children }: { snapshot: CatalogSnaps
       lowStockThreshold: snapshot.lowStockThreshold,
       freeShippingThreshold: snapshot.freeShippingThreshold,
       announcement: snapshot.announcement,
+      campaign: snapshot.campaign,
     }),
     [snapshot],
   );

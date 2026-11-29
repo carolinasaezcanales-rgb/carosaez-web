@@ -22,7 +22,7 @@ const ease = [0.22, 1, 0.36, 1] as const;
 export function CheckoutView() {
   const cartHydrated = usePersistHydrated(useCart);
   const checkoutHydrated = useCheckoutHydrated();
-  const { products } = useCatalog();
+  const { products, campaign } = useCatalog();
   const items = useCart((state) => state.items);
   const draft = useCheckout((state) => state.draft);
   const lastOrderNumber = useCheckout((state) => state.lastOrderNumber);
@@ -35,6 +35,7 @@ export function CheckoutView() {
   if (items.length === 0 && !redirecting) return <EmptyCheckout lastOrderNumber={lastOrderNumber ?? undefined} />;
 
   const quote = quoteOrder({
+    campaign,
     products,
     items,
     discountCode: draft.discountCode,

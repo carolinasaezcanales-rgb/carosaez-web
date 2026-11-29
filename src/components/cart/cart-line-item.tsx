@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { PromoTag } from "@/components/campaign/promo-tag";
 import { Price } from "@/components/ui/price";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { getMaterial, productHref } from "@/lib/catalog";
@@ -83,6 +84,7 @@ export function CartLineItem({ line, variant = "drawer", onNavigate, onRemove }:
           </Link>
         </h3>
         {optionLabel && <p className="mt-1 text-[0.75rem] text-taupe">{optionLabel}</p>}
+        {product.promo && <PromoTag promo={product.promo} withName tone="line" className="mt-2" />}
         {unavailable && (
           <p role="status" className="mt-1 text-[0.75rem] text-[#a2533f]">
             {limit === 0 ? "Esta joya se agotó" : `Solo quedan ${limit} unidades`}

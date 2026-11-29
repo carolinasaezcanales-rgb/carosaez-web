@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
 import type { HotspotProduct } from "@/components/home/hero-hotspot";
-import { formatPrice } from "@/lib/format";
+import { Price } from "@/components/ui/price";
 import { cn } from "@/lib/utils";
 
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -47,9 +47,10 @@ export function HeroProductCard({
               <span className="eyebrow block truncate text-[0.5rem] text-taupe">{product.material}</span>
               <span className="mt-1 block font-serif text-[1rem] leading-tight text-ink">{product.name}</span>
               <span className="mt-2 flex items-center justify-between gap-3">
-                <span className="text-[0.8125rem] text-ink tabular-nums">{formatPrice(product.price)}</span>
-                <span className="eyebrow inline-flex items-center gap-1.5 text-[0.5625rem] text-bronze">
-                  Ver joya
+                <Price amount={product.price} compareAt={product.compareAtPrice} className="text-[0.8125rem] text-ink" />
+                <span className="eyebrow inline-flex shrink-0 items-center gap-1.5 text-[0.5625rem] whitespace-nowrap text-bronze">
+                  {/* Con precio rebajado y precio anterior no cabe «Ver joya» en una línea. */}
+                  {product.compareAtPrice ? "Ver" : "Ver joya"}
                   <ArrowRight aria-hidden className="size-3 transition-transform duration-500 ease-luxe group-hover/card:translate-x-0.5" strokeWidth={1.3} />
                 </span>
               </span>

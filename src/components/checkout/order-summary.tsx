@@ -62,8 +62,7 @@ function DiscountCode({ serverError, quote }: { serverError?: string; quote: Ord
     }
     // Códigos creados en el admin: los valida el servidor (vigencia, mínimo de compra, usos).
     setChecking(true);
-    const subtotal = quote.subtotal;
-    const result = await lookupDiscount(code, subtotal).catch(() => null);
+    const result = await lookupDiscount(code, quote.codeSubtotal).catch(() => null);
     setChecking(false);
     if (!result) {
       setError("No pudimos validar el código. Inténtalo de nuevo.");
@@ -186,17 +185,50 @@ export function OrderSummary({
                   {[line.material, line.option && `${line.optionName} ${line.option}`].filter(Boolean).join(" · ")}
                 </p>
               </div>
-              <p className="shrink-0 text-[0.8125rem] text-ink tabular-nums">{formatPrice(line.lineTotal)}</p>
+              <p className="shrink-0 text-right text-[0.8125rem] text-ink tabular-nums">
+                {line.listPrice && (
+                  <s className="block text-[0.6875rem] text-taupe/70">
+                    <span className="sr-only">Antes </span>
+                    {formatPrice(line.listPrice * line.quantity)}
+                  </s>
+                )}
+                <span className={cn(line.listPrice && "text-bronze")}>{formatPrice(line.lineTotal)}</span>
+              </p>
             </li>
           );
         })}
       </ul>
 
       <div className="mt-8 border-t border-line pt-7">
-        <DiscountCode serverError={discountError} quote={quote} />
+        {quote.savings > 0 && quote.codeSubtotal <= 0 ? (
+          // Toda la bolsa ya va rebajada por la campaña y los códigos no se suman: no se pide ninguno.
+          <p className="flex items-start gap-2.5 rounded-[3px] border border-gold/50 bg-ivory/70 px-4 py-3 text-[0.8125rem] leading-relaxed text-ink">
+            <Tag className="mt-0.5 size-3.5 shrink-0 text-bronze" strokeWidth={1.3} />
+            <span>
+              Tu descuento {quote.savingsLabel} ya está aplicado.{" "}
+              <span className="text-taupe">Los códigos de descuento no se suman a esta campaña.</span>
+            </span>
+          </p>
+        ) : (
+          <DiscountCode serverError={discountError} quote={quote} />
+        )}
       </div>
 
       <dl className="mt-7 space-y-3 text-[0.8125rem]">
+        {quote.savings > 0 && (
+          <>
+            <div className="flex items-baseline justify-between gap-4">
+              <dt className="text-taupe">Precio normal</dt>
+              <dd className="text-taupe tabular-nums line-through">{formatPrice(quote.subtotal + quote.savings)}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4">
+              <dt className="text-bronze">Descuento {quote.savingsLabel}</dt>
+              <dd className="text-bronze">
+                <RollingPrice value={quote.savings} prefix="−" />
+              </dd>
+            </div>
+          </>
+        )}
         <div className="flex items-baseline justify-between gap-4">
           <dt className="text-taupe">Subtotal</dt>
           <dd className="text-ink">

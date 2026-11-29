@@ -192,6 +192,8 @@ function itemXml(product: Product, variant: Variant, ctx: FeedContext) {
     tag("availability", variant.stock > 0 ? "in_stock" : "out_of_stock"),
     tag("price", price(onSale ? product.compareAtPrice! : product.price)),
     onSale ? tag("sale_price", price(product.price)) : "",
+    // Con campaña, Google exige saber entre qué fechas rige el precio rebajado (inicio/cierre, ISO 8601).
+    onSale && product.promo ? tag("sale_price_effective_date", `${product.promo.startsAt}/${product.promo.endsAt}`) : "",
     tag("brand", BRAND_NAME),
     tag("condition", "new"),
     // GTIN solo si es válido y público (no empieza por 2). Con GTIN GS1 real no hace falta identifier_exists.

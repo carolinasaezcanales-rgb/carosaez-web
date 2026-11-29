@@ -8,7 +8,7 @@ import { formatRut, fullMobile } from "@/lib/chile";
 import { canViewOrder } from "@/server/payments/access";
 import { auditPayment } from "@/server/payments/audit";
 import { isOrderNumber, notifyAdminPendingTransfer, reconcilePendingOrders, startWebpay, type PaymentRedirect } from "@/server/payments/flow";
-import { priceDiscount, priceLines, priceOrder } from "@/server/payments/pricing";
+import { codeEligibleSubtotal, priceDiscount, priceLines, priceOrder } from "@/server/payments/pricing";
 import { rateLimit } from "@/server/payments/rate-limit";
 import { LAST_ORDER_COOKIE, lastOrderCookieOptions, signLastOrder } from "@/server/payments/session";
 import { getTransactionStatus, isApproved, WebpayError } from "@/server/payments/webpay";
@@ -212,7 +212,8 @@ export async function retryPayment(orderNumber: string): Promise<RetryResult> {
     // Pedido nuevo con las mismas joyas, a precios y stock de hoy.
     const lines = await priceLines(order.lines.map((l) => ({ slug: l.slug, option: l.option, quantity: l.quantity })));
     if (!lines.ok) return fail(lines.message);
-    const disc = await priceDiscount(order.discount?.code, lines.subtotal);
+    const eligible = codeEligibleSubtotal(lines.lines);
+    const disc = await priceDiscount(order.discount?.code, eligible.amount, undefined, eligible.campaign);
     const discount = disc.ok ? disc.discount : undefined;
     const total = Math.max(0, lines.subtotal - (discount?.amount ?? 0) + order.shipment.price);
     const created = await createOrder({

@@ -5,6 +5,8 @@ import { Expand } from "lucide-react";
 import Image, { type StaticImageData } from "next/image";
 import { useEffect, useRef, useState, ViewTransition, type PointerEvent, type ReactNode } from "react";
 import { GalleryLightbox } from "@/components/pdp/gallery-lightbox";
+import { PromoSticker } from "@/components/campaign/promo-sticker";
+import type { ProductPromo } from "@/lib/campaign";
 import { cn } from "@/lib/utils";
 
 export type GallerySlide = {
@@ -21,6 +23,8 @@ type ProductGalleryProps = {
   productName: string;
   /** Nombre de View Transition compartido con la ProductCard (morph). */
   transitionName: string;
+  /** Campaña vigente que rebaja la joya: pone la pegatina sobre la foto principal. */
+  promo?: ProductPromo;
   className?: string;
 };
 
@@ -36,7 +40,7 @@ const TILE_SIZES =
  * progreso. Escritorio: imágenes grandes con lupa que sigue al cursor y
  * apertura a pantalla completa.
  */
-export function ProductGallery({ slides, productName, transitionName, className }: ProductGalleryProps) {
+export function ProductGallery({ slides, productName, transitionName, promo, className }: ProductGalleryProps) {
   const [emblaRef, emblaApi] = useEmblaCarousel({
     align: "start",
     containScroll: "trimSnaps",
@@ -103,10 +107,11 @@ export function ProductGallery({ slides, productName, transitionName, className 
                 aria-roledescription="diapositiva"
                 aria-label={`${index + 1} de ${slides.length}`}
                 className={cn(
-                  "min-w-0 shrink-0 grow-0 basis-[86%] sm:basis-[72%] md:basis-[58%] lg:basis-auto",
+                  "relative min-w-0 shrink-0 grow-0 basis-[86%] sm:basis-[72%] md:basis-[58%] lg:basis-auto",
                   hero && "lg:col-span-2",
                 )}
               >
+                {hero && promo && <PromoSticker promo={promo} className="absolute top-3 left-3 z-[1] size-[5.25rem] lg:top-5 lg:left-5 lg:size-[7rem]" />}
                 <ZoomFrame
                   image={slide.image}
                   caption={slide.caption}

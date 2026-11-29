@@ -9,6 +9,7 @@ import { Dialog } from "radix-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OtpLogin } from "@/components/account/otp-login";
 import { Sparkle } from "@/components/brand/sparkle";
+import { useCatalog } from "@/components/catalog-provider";
 import { ButtonLink } from "@/components/ui/button";
 import { photos } from "@/lib/images";
 import { claimWelcomeAction, type WelcomeResult } from "@/server/auth/welcome-actions";
@@ -66,10 +67,14 @@ export function WelcomeModal() {
   const [result, setResult] = useState<WelcomeResult | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // Con una campaña que no se combina con códigos (Black Friday), ofrecer «10 % en tu primera compra» sería
+  // prometer una rebaja que no se va a sumar: el modal espera a que termine.
+  const { campaign } = useCatalog();
+  const paused = Boolean(campaign && !campaign.combinableWithCodes);
 
   // Programa la aparición: tras mirar joyas (o a los 30 s) y solo si hace falta (sin sesión, sin verla antes, sin otro diálogo abierto).
   useEffect(() => {
-    if (readSeen()) return;
+    if (paused || readSeen()) return;
     const start = Date.now();
     let attempts = 0;
     let timer = 0;
@@ -92,7 +97,7 @@ export function WelcomeModal() {
     };
     timer = window.setTimeout(attempt, DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [paused]);
 
   const onSuccess = useCallback(async () => {
     markSeen("done");

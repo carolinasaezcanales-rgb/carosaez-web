@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { campaignCopy } from "@/components/campaign/copy";
 import { enabledPaymentMethods } from "@/components/checkout/pricing";
 import { LegalDocument, type LegalSection } from "@/components/content/legal-document";
 import { pageMetadata } from "@/components/content/page-metadata";
 import { PageHeader } from "@/components/ui/page-header";
+import { campaigns, describeCampaign } from "@/lib/campaign";
 import { formatPrice } from "@/lib/format";
 import { expressPriceNote, policy } from "@/lib/faq";
 import { commerce, site } from "@/lib/site";
@@ -161,6 +163,25 @@ const sections: LegalSection[] = [
         Los códigos de descuento son personales, de un solo uso por cliente salvo indicación distinta, no son
         canjeables por dinero ni acumulables con otras promociones, y deben ingresarse antes de pagar.
       </p>
+    ),
+  },
+  {
+    id: "promociones",
+    title: "Promociones y campañas",
+    content: (
+      <>
+        <p>
+          Durante una campaña, el precio rebajado se muestra junto al precio normal y se aplica automáticamente en tu
+          bolsa, sin códigos. Las rebajas rigen solo dentro del plazo informado y hasta agotar stock.
+        </p>
+        <ul>
+          {campaigns.map((campaign) => (
+            <li key={campaign.id}>
+              <strong>{campaign.name}.</strong> {campaignCopy(describeCampaign(campaign)).terms}
+            </li>
+          ))}
+        </ul>
+      </>
     ),
   },
   {

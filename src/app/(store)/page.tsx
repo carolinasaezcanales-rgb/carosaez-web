@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { CampaignCatalog } from "@/components/campaign/campaign-banner";
+import { CampaignHero } from "@/components/campaign/campaign-hero";
 import { BrandConcept } from "@/components/home/brand-concept";
 import { BrandMessage } from "@/components/home/brand-message";
 import { CategoryShowcase } from "@/components/home/category-showcase";
@@ -6,19 +8,21 @@ import { CollectionsShowcase } from "@/components/home/collections-showcase";
 import { Favorites } from "@/components/home/favorites";
 import { GiftExperience } from "@/components/home/gift-experience";
 import { GuidesTeaser } from "@/components/home/guides-teaser";
-import { Hero } from "@/components/home/hero";
+import { Hero, heroScenes } from "@/components/home/hero";
 import { InstagramMosaic } from "@/components/home/instagram-mosaic";
 import { LumaBanner } from "@/components/home/luma-banner";
 import { Spotlight } from "@/components/home/spotlight";
 import { ValuesBar } from "@/components/home/values-bar";
 import type { CategorySlug } from "@/lib/catalog";
 import {
+  getActiveCampaign,
   getFeaturedProducts,
   getCategories,
   getCollections,
   getNewArrivals,
   getProduct,
   getProducts,
+  getStoreSettings,
 } from "@/lib/data";
 import { pageAlternates } from "@/lib/seo";
 import { site } from "@/lib/site";
@@ -36,7 +40,9 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const [categories, collections, products, featured, newArrivals, signature, second] = await Promise.all([
+  const [campaign, settings, categories, collections, products, featured, newArrivals, signature, second] = await Promise.all([
+    getActiveCampaign(),
+    getStoreSettings(),
     getCategories(),
     getCollections(),
     getProducts(),
@@ -66,7 +72,15 @@ export default async function HomePage() {
 
   return (
     <>
-      <Hero signature={signature} second={second} />
+      {/* Con campaña vigente (Black Friday) la portada entera es de la campaña; al terminar vuelve sola la habitual. */}
+      {campaign ? (
+        <>
+          <CampaignHero campaign={campaign} scenes={heroScenes(signature, second)} freeShippingThreshold={settings.freeShippingThreshold} />
+          <CampaignCatalog campaign={campaign} products={products} />
+        </>
+      ) : (
+        <Hero signature={signature} second={second} />
+      )}
       <ValuesBar />
       <CategoryShowcase categories={visibleCategories} counts={counts} />
       <CollectionsShowcase collections={collections} />

@@ -10,7 +10,9 @@ import { Sparkle } from "@/components/brand/sparkle";
 import { useCatalog } from "@/components/catalog-provider";
 import { InstagramIcon, WhatsAppIcon } from "@/components/icons/social";
 import { categories } from "@/lib/catalog";
-import { mainNav, site, whatsappLink } from "@/lib/site";
+import { useMainNav } from "@/components/layout/use-main-nav";
+import { cn } from "@/lib/utils";
+import { site, whatsappLink } from "@/lib/site";
 import { useUI } from "@/stores/ui";
 
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -21,6 +23,7 @@ export function MobileMenu() {
   const stocked = categories.filter((category) => products.some((product) => product.category === category.slug));
   const setOpen = useUI((state) => state.setMenuOpen);
   const close = () => setOpen(false);
+  const nav = useMainNav();
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -56,7 +59,7 @@ export function MobileMenu() {
 
                 <nav aria-label="Menú móvil" className="flex-1 px-6 pt-10">
                   <ul className="space-y-1">
-                    {mainNav.map((item, index) => (
+                    {nav.map((item, index) => (
                       <motion.li
                         key={item.href}
                         initial={{ opacity: 0, x: -24 }}
@@ -66,11 +69,14 @@ export function MobileMenu() {
                         <Link
                           href={item.href}
                           onClick={close}
-                          className="flex items-baseline justify-between border-b border-line py-4 font-serif text-[2rem] leading-none text-ink"
+                          className={cn(
+                            "flex items-baseline justify-between border-b border-line py-4 font-serif text-[2rem] leading-none",
+                            item.accent ? "text-bronze italic" : "text-ink",
+                          )}
                         >
                           <span>
                             {item.label}
-                            {item.spark && <Sparkle className="mb-3 ml-2 inline-block size-3 text-gold-deep" />}
+                            {(item.spark || item.accent) && <Sparkle className="mb-3 ml-2 inline-block size-3 text-gold-deep" />}
                           </span>
                           <ArrowUpRight className="size-4 text-taupe" strokeWidth={1.2} />
                         </Link>

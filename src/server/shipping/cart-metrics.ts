@@ -1,4 +1,5 @@
 /** Subtotal y peso de un carrito resueltos en el servidor (el cliente solo manda slug, opción y cantidad). */
+import { chargePrice } from "@/server/campaign";
 import { getProduct } from "@/server/repos/products";
 import { DEFAULT_UNIT_GRAMS } from "./weight";
 
@@ -23,7 +24,8 @@ export async function resolveCartMetrics(items: readonly CartItemInput[]): Promi
         unknown.push(slug);
         return;
       }
-      subtotal += product.price * quantity;
+      // Mismo precio que cobrará el pedido (con campaña vigente, el rebajado): la tarifa firmada depende del subtotal.
+      subtotal += chargePrice(product).unitPrice * quantity;
       weightGrams += (product.weightGrams > 0 ? product.weightGrams : DEFAULT_UNIT_GRAMS) * quantity;
       units += quantity;
     }),

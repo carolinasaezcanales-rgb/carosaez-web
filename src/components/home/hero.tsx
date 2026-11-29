@@ -19,44 +19,51 @@ const trust = [
   { icon: Gift, label: "Caja de regalo" },
 ];
 
-/** Portada: composición asimétrica con foto enmascarada por la ola de marca. */
-export function Hero({ signature, second }: { signature: Product | null; second?: Product | null }) {
+/** Joya de una escena, con su precio vigente (y el de lista si una campaña la rebaja). */
+const sceneProduct = (p: Product) => ({
+  name: p.name,
+  href: productHref(p),
+  price: p.price,
+  ...(p.compareAtPrice && p.compareAtPrice > p.price ? { compareAtPrice: p.compareAtPrice } : {}),
+  material: getMaterial(p.material)?.short ?? "",
+  image: p.images[0],
+});
+
+/** Escenas de la portada (foto, video y joya comprable). Las comparten la portada habitual y la de campaña. */
+export function heroScenes(signature: Product | null, second?: Product | null): HeroScene[] {
   const video = (id: keyof typeof heroVideos) => {
     const keys = heroVideos[id];
     const base = serverEnv.media.baseUrl;
     return { mp4: mediaUrl(keys.mp4, base), webm: mediaUrl(keys.webm, base), mobile: mediaUrl(keys.mobile, base) };
   };
-  const toProduct = (p: Product) => ({ name: p.name, href: productHref(p), price: p.price, material: getMaterial(p.material)?.short ?? "", image: p.images[0] });
-  const scenes: HeroScene[] = signature
-    ? [
-        {
-          id: "corazon-de-miel",
-          alt: "Mujer luciendo el collar Corazón de Miel de Caro Sáez, con un corazón de cristal champagne en plata 925",
-          desktop: { image: photos.heroPortrait, focus: { x: 0.5, y: 0.4 }, spot: { x: 0.526, y: 0.725 } },
-          mobile: { image: photos.heroPortrait, focus: { x: 0.5, y: 0.5 }, spot: { x: 0.526, y: 0.725 } },
-          product: {
-            name: signature.name,
-            href: productHref(signature),
-            price: signature.price,
-            material: getMaterial(signature.material)?.short ?? "",
-            image: signature.images[0],
-          },
-          video: video("corazon-de-miel"),
-        },
-        ...(second
-          ? [
-              {
-                id: "gota-aurora",
-                alt: "Joven luciendo el collar Gota Aurora de Caro Sáez, con un cristal aurora boreal en forma de gota sobre cadena de plata",
-                desktop: { image: photos.heroEscena2, focus: { x: 0.5, y: 0.4 }, spot: { x: 0.49, y: 0.783 } },
-                mobile: { image: photos.heroEscena2, focus: { x: 0.5, y: 0.5 }, spot: { x: 0.49, y: 0.783 } },
-                product: toProduct(second),
-                video: video("gota-aurora"),
-              } satisfies HeroScene,
-            ]
-          : []),
-      ]
-    : [];
+  if (!signature) return [];
+  return [
+    {
+      id: "corazon-de-miel",
+      alt: "Mujer luciendo el collar Corazón de Miel de Caro Sáez, con un corazón de cristal champagne en plata 925",
+      desktop: { image: photos.heroPortrait, focus: { x: 0.5, y: 0.4 }, spot: { x: 0.526, y: 0.725 } },
+      mobile: { image: photos.heroPortrait, focus: { x: 0.5, y: 0.5 }, spot: { x: 0.526, y: 0.725 } },
+      product: sceneProduct(signature),
+      video: video("corazon-de-miel"),
+    },
+    ...(second
+      ? [
+          {
+            id: "gota-aurora",
+            alt: "Joven luciendo el collar Gota Aurora de Caro Sáez, con un cristal aurora boreal en forma de gota sobre cadena de plata",
+            desktop: { image: photos.heroEscena2, focus: { x: 0.5, y: 0.4 }, spot: { x: 0.49, y: 0.783 } },
+            mobile: { image: photos.heroEscena2, focus: { x: 0.5, y: 0.5 }, spot: { x: 0.49, y: 0.783 } },
+            product: sceneProduct(second),
+            video: video("gota-aurora"),
+          } satisfies HeroScene,
+        ]
+      : []),
+  ];
+}
+
+/** Portada: composición asimétrica con foto enmascarada por la ola de marca. */
+export function Hero({ signature, second }: { signature: Product | null; second?: Product | null }) {
+  const scenes = heroScenes(signature, second);
 
   return (
     <section className="relative flex flex-col-reverse overflow-hidden bg-cream lg:block">
