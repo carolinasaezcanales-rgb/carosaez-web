@@ -7,18 +7,16 @@ import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { WhatsAppIcon } from "@/components/icons/social";
 import { hasSizeGuide, optionPhrase, PDP_END_ID } from "@/components/pdp/content";
 import { DeliveryEstimate } from "@/components/pdp/delivery-estimate";
 import { OptionSelector } from "@/components/pdp/option-selector";
 import { useCatalog } from "@/components/catalog-provider";
 import { WishlistButton } from "@/components/product/wishlist-button";
-import { Button, buttonStyles } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { useAddToCart } from "@/hooks/use-add-to-cart";
 import { optionStock, type Product } from "@/lib/catalog";
 import { formatPrice } from "@/lib/format";
-import { whatsappLink } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { MAX_QUANTITY } from "@/stores/cart";
 
@@ -34,7 +32,7 @@ const subscribeNothing = () => () => {};
 
 /**
  * Bloque de compra: variante, cantidad, "Agregar a la bolsa", favoritos,
- * stock bajo, compra por WhatsApp y barra fija en móvil cuando el botón
+ * stock bajo y barra fija en móvil cuando el botón
  * principal sale de la pantalla.
  */
 export function ProductPurchase({ product }: { product: PurchaseProduct }) {
@@ -127,18 +125,6 @@ export function ProductPurchase({ product }: { product: PurchaseProduct }) {
   const phrase = option ? optionPhrase(option) : "";
   const status = soldOut ? "soldOut" : added ? "added" : needsOption ? "choose" : "ready";
 
-  const whatsappMessage = [
-    "¡Hola, Caro Sáez! Me gustaría comprar esta joya:",
-    "",
-    product.name,
-    option && selected ? `${option.name}: ${selected}` : null,
-    `Cantidad: ${quantity}`,
-    `Total: ${formatPrice(total)}`,
-    "",
-    product.url,
-  ]
-    .filter((line) => line !== null)
-    .join("\n");
 
   return (
     <div className="flex flex-col">
@@ -245,16 +231,6 @@ export function ProductPurchase({ product }: { product: PurchaseProduct }) {
         </Button>
         <WishlistButton slug={product.slug} name={product.name} variant="outline" className="size-14" />
       </div>
-
-      <a
-        href={whatsappLink(whatsappMessage)}
-        target="_blank"
-        rel="noreferrer"
-        className={buttonStyles({ variant: "outline", className: "mt-3 w-full" })}
-      >
-        <WhatsAppIcon />
-        Comprar por WhatsApp
-      </a>
 
       {!soldOut && <DeliveryEstimate className="mt-5" />}
 
