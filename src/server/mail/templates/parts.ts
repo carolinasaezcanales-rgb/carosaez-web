@@ -3,6 +3,7 @@ import { mercadoPagoDetail } from "@/lib/payment-labels";
 import { serverEnv } from "@/server/env";
 import type { Order, OrderLine } from "@/server/types";
 import { C, SANS, SERIF, absolute, esc, kv, kvTable, link, multiline, row, siteBase } from "../engine";
+import { shippingAmountLabel } from "@/lib/shipping-collect";
 
 const dateFmt = new Intl.DateTimeFormat("es-CL", {
   day: "numeric",
@@ -32,7 +33,7 @@ export function lineImage(src?: string): string | null {
 }
 
 export function carrierLabel(order: Order): string {
-  const map = { chilexpress: "Chilexpress", bluex: "Blue Express", retiro: "Retiro coordinado", propio: "Reparto propio" } as const;
+  const map = { chilexpress: "Chilexpress", bluex: "Blue Express", retiro: "Retiro coordinado", propio: "Reparto propio", por_pagar: "Por pagar (pago en destino)" } as const;
   return map[order.shipment.carrier] ?? order.shipment.serviceName;
 }
 
@@ -111,7 +112,7 @@ export function totalsBlock(order: Order, pad = "6px 44px 24px"): string {
     order.discount && order.discount.amount > 0
       ? kv(`Descuento ${order.discount.code}`, `−${formatPrice(order.discount.amount)}`, { color: C.goldDeep })
       : "",
-    kv("Envío", order.shippingPrice > 0 ? formatPrice(order.shippingPrice) : "Gratis"),
+    kv("Envío", shippingAmountLabel(order.shipment, order.shippingPrice, formatPrice)),
     `<tr><td colspan="2" style="padding:6px 0 0;border-bottom:1px solid ${C.line}" class="bd-line">&nbsp;</td></tr>`,
     kv("Total", formatPrice(order.total), { strong: true }),
   ].join("");

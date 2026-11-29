@@ -4,6 +4,7 @@
  * y avisa en tu informe final: otros agentes dependen de esto.
  */
 import type { PricingParams } from "@/lib/pricing/params";
+import type { ShippingCollect } from "@/lib/shipping-collect";
 
 export type OrderStatus =
   | "pending_payment" // creada, esperando el pago (retorno de Webpay / Mercado Pago, o la transferencia)
@@ -31,7 +32,8 @@ export type OrderLine = {
   promo?: { campaign: string; percent: number };
 };
 
-export type Carrier = "chilexpress" | "bluex" | "retiro" | "propio";
+/** `por_pagar`: envío pagado por la clienta al recibir (ver `@/lib/shipping-collect`); sin etiqueta automática. */
+export type Carrier = "chilexpress" | "bluex" | "retiro" | "propio" | "por_pagar";
 
 /** Cotización de un transportista para una comuna/peso; viaja firmada del servidor al cliente y vuelta. */
 export type CarrierRate = {
@@ -90,6 +92,8 @@ export type Shipment = {
   lastSyncAt?: string;
   /** Incidencia informada por el transportista (no entregado, devuelto…). */
   incident?: string;
+  /** Solo envíos por pagar (`carrier: "por_pagar"`): a domicilio o retiro en sucursal, con su courier y sucursal. */
+  collect?: ShippingCollect;
 };
 
 /** Programa de vendedoras: atribución de una venta (ver docs/contrato-revendedoras-luma-analitica.md §2). */

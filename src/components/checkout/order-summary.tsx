@@ -1,5 +1,6 @@
 "use client";
 
+import { COLLECT_LABEL, isCollectShipment } from "@/lib/shipping-collect";
 import { Gift, Lock, RotateCcw, Tag, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Image from "next/image";
@@ -254,10 +255,10 @@ export function OrderSummary({
         </AnimatePresence>
         <div className="flex items-baseline justify-between gap-4">
           <dt className="text-taupe">
-            Envío{shipping && <span className="text-taupe/75"> · {shipping.name}</span>}
+            Envío{shipping && !isCollectShipment(shipping) && <span className="text-taupe/75"> · {shipping.name}</span>}
           </dt>
-          <dd className={cn(shipping?.price === 0 ? "text-bronze" : "text-ink")}>
-            {!shipping ? "—" : shipping.price === 0 ? "Gratis" : <RollingPrice value={shipping.price} />}
+          <dd className={cn(isCollectShipment(shipping) ? "text-right text-taupe" : shipping?.price === 0 ? "text-bronze" : "text-ink")}>
+            {!shipping ? "—" : isCollectShipment(shipping) ? COLLECT_LABEL : shipping.price === 0 ? "Gratis" : <RollingPrice value={shipping.price} />}
           </dd>
         </div>
       </dl>

@@ -17,6 +17,7 @@ import { getOrder } from "@/server/repos/orders";
 import { trackShipment } from "@/server/shipping";
 import { publicShipment } from "@/server/shipping/public-status";
 import type { Order } from "@/server/types";
+import { shippingAmountLabel } from "@/lib/shipping-collect";
 
 export const metadata: Metadata = { title: "Detalle del pedido" };
 
@@ -133,7 +134,7 @@ async function OrderDetailContent({ params }: { params: Promise<{ numero: string
             )}
             <div className="flex justify-between">
               <dt>Envío</dt>
-              <dd className="tabular-nums">{order.shippingPrice === 0 ? "Gratis" : formatPrice(order.shippingPrice)}</dd>
+              <dd className="text-right tabular-nums">{shippingAmountLabel(order.shipment, order.shippingPrice, formatPrice)}</dd>
             </div>
             <div className="flex justify-between border-t border-line pt-3 text-ink">
               <dt className="eyebrow text-[0.625rem]">Total</dt>

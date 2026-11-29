@@ -198,6 +198,8 @@ export async function createShipment(
 ): Promise<Partial<Shipment>> {
   if (rate.carrier === "retiro") return { reference: `RETIRO-${order.orderNumber}` };
   if (rate.carrier === "propio") return { reference: "PROPIO" };
+  // Por pagar: lo despacha la tienda en la sucursal del courier, como envío por pagar; no hay OT automática.
+  if (rate.carrier === "por_pagar") return { reference: "POR-PAGAR" };
   const client = CLIENTS[rate.carrier];
   if (!client.canShip()) return simulatedShipment(order);
 

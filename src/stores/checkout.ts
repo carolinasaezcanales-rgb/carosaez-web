@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { PaymentMethodId, ShippingMethodId } from "@/components/checkout/pricing";
+import type { CollectCourier, CollectMode } from "@/lib/shipping-collect";
 import { usePersistHydrated } from "@/hooks/use-persist-hydrated";
 import type { CarrierRate } from "@/server/types";
 
@@ -22,6 +23,12 @@ export type CheckoutDraft = {
   shipping: ShippingMethodId | "";
   /** Tarifa de transportista elegida (firmada por el servidor). Tiene prioridad sobre `shipping`. */
   shippingRate: CarrierRate | null;
+  /** `pagado`: se cobra en la tienda (tarifa de arriba). `por_pagar`: lo paga al recibir, al courier. */
+  shippingPayment: "pagado" | "por_pagar";
+  /** Solo por pagar: a domicilio o retiro en sucursal, courier y sucursal escrita por la clienta. */
+  collectMode: CollectMode | "";
+  collectCourier: CollectCourier | "";
+  collectBranch: string;
   payment: PaymentMethodId;
   discountCode: string;
   /** Datos del código validado por el servidor (los códigos creados en el admin no están en el cliente). */
@@ -48,6 +55,10 @@ export const emptyDraft: CheckoutDraft = {
   notes: "",
   shipping: "",
   shippingRate: null,
+  shippingPayment: "pagado",
+  collectMode: "",
+  collectCourier: "",
+  collectBranch: "",
   payment: "webpay",
   discountCode: "",
   discountInfo: null,

@@ -19,6 +19,7 @@ import { customerName } from "@/server/admin/orders";
 import { requireAdmin } from "@/server/auth/admin";
 import { getOrder } from "@/server/repos/orders";
 import type { Order } from "@/server/types";
+import { COLLECT_LABEL, isCollectShipment } from "@/lib/shipping-collect";
 
 export const metadata: Metadata = { title: "Pedido" };
 
@@ -124,7 +125,7 @@ async function OrderDetail({ params }: { params: Promise<{ numero: string }> }) 
                 </Row>
               )}
               <Row label={`Envío · ${carrierLabel[sh.carrier] ?? sh.carrier}`}>
-                {order.shippingPrice ? <Money value={order.shippingPrice} /> : "Gratis"}
+                {isCollectShipment(sh) ? COLLECT_LABEL : order.shippingPrice ? <Money value={order.shippingPrice} /> : "Gratis"}
               </Row>
               <div className="mt-1 flex items-baseline justify-between border-t border-line pt-2.5">
                 <dt className="font-serif text-[1.0625rem] text-ink">Total</dt>

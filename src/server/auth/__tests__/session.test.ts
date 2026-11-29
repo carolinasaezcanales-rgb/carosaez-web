@@ -119,9 +119,14 @@ test("el desafío del código (cookie cs_otp) no sirve como sesión, ni la sesi�
   assert.equal(unseal<{ email: string }>(challenge)?.email, EMAIL);
   assert.equal(readSessionToken(challenge), null);
   assert.equal(unseal(signSessionToken(EMAIL)), null);
-  // Un sobre sellado y manipulado tampoco se abre.
-  const tampered = challenge.slice(0, -2) + (challenge.endsWith("A") ? "BB" : "AA");
-  assert.equal(unseal(tampered), null);
+  // Un sobre sellado y manipulado tampoco se abre. Se cambia un byte real (cambiar los últimos caracteres del texto
+  // base64url podía tocar solo bits de relleno y dejar el mismo contenido: la prueba fallaba al azar).
+  const bytes = Buffer.from(challenge, "base64url");
+  for (const index of [bytes.length - 1, 20, 5]) {
+    const copy = Buffer.from(bytes);
+    copy[index] ^= 0x01;
+    assert.equal(unseal(copy.toString("base64url")), null, `byte ${index}`);
+  }
 });
 
 test("los registros no llevan correos completos", () => {

@@ -3,6 +3,7 @@ import { site } from "@/lib/site";
 import { C, SANS, SERIF, button, callout, esc, eyebrow, heading, kv, kvTable, layout, multiline, paragraph, row, siteBase, txt } from "../engine";
 import type { AdminLowStockData, AdminShippingNoticeData, OrderMailData, RenderedMail } from "../types";
 import { addressLines, carrierLabel, dateCL, paymentInfo } from "./parts";
+import { shippingAmountLabel } from "@/lib/shipping-collect";
 
 const th = (t: string, align: "left" | "right" | "center" = "left") =>
   `<td align="${align}" style="padding:6px 8px;font-family:${SANS};font-size:10px;line-height:14px;letter-spacing:0.14em;text-transform:uppercase;font-weight:500;color:${C.taupe};border-bottom:1px solid ${C.line}" class="t-taupe bd-line">${esc(t)}</td>`;
@@ -31,7 +32,7 @@ export function adminNewOrder({ order, etaText }: OrderMailData): RenderedMail {
     [
       kv("Subtotal", formatPrice(order.subtotal)),
       order.discount?.amount ? kv(`Descuento ${order.discount.code}${order.discount.percent ? ` (${order.discount.percent}%)` : ""}`, `−${formatPrice(order.discount.amount)}`) : "",
-      kv("Envío", order.shippingPrice ? formatPrice(order.shippingPrice) : "Gratis"),
+      kv("Envío", shippingAmountLabel(order.shipment, order.shippingPrice, formatPrice)),
       kv("Total", formatPrice(order.total), { strong: true }),
     ].join(""),
   );
@@ -66,7 +67,7 @@ export function adminNewOrder({ order, etaText }: OrderMailData): RenderedMail {
     "",
     ...order.lines.map((l) => `· ${l.name}${l.option ? ` (${l.option})` : ""} [${l.slug}] x${l.quantity} — ${formatPrice(l.lineTotal)}`),
     "",
-    `Subtotal ${formatPrice(order.subtotal)}${order.discount?.amount ? ` · Descuento ${order.discount.code} -${formatPrice(order.discount.amount)}` : ""} · Envío ${order.shippingPrice ? formatPrice(order.shippingPrice) : "Gratis"}`,
+    `Subtotal ${formatPrice(order.subtotal)}${order.discount?.amount ? ` · Descuento ${order.discount.code} -${formatPrice(order.discount.amount)}` : ""} · Envío ${shippingAmountLabel(order.shipment, order.shippingPrice, formatPrice)}`,
     `TOTAL ${formatPrice(order.total)}`,
     "",
     `Cliente: ${c.firstName} ${c.lastName} <${c.email}> ${c.phone ?? ""}${c.rut ? ` RUT ${c.rut}` : ""}`,

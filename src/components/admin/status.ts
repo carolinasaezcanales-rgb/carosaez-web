@@ -30,6 +30,7 @@ export const carrierLabel: Record<string, string> = {
   bluex: "Blue Express",
   retiro: "Retiro en tienda",
   propio: "Reparto propio",
+  por_pagar: "Por pagar",
 };
 
 export const paymentLabel: Record<string, string> = {

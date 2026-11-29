@@ -5,6 +5,7 @@
  * mostrar totales al instante y la Server Action `placeOrder` lo vuelve a
  * ejecutar en el servidor con los precios del catálogo (nunca los del cliente).
  */
+import { COLLECT_CARRIER, COLLECT_LABEL } from "@/lib/shipping-collect";
 import type { ProductPromo, PublicCampaign } from "@/lib/campaign";
 import { getMaterial, getProductBySlug, optionStock, type Product } from "@/lib/catalog";
 import { METROPOLITAN_REGION } from "@/lib/chile";
@@ -66,6 +67,8 @@ export type ShippingQuote = {
   free: boolean;
   available: boolean;
   hint?: string;
+  /** Envío por pagar: no tiene monto, lo paga al recibir. */
+  carrier?: "por_pagar";
 };
 
 export type AppliedDiscount = { code: string; /** 0 si es de monto fijo. */ percent: number; label: string; amount: number };
@@ -164,7 +167,10 @@ export function quoteOrder({
   shippingRate,
   regionId,
   campaign,
+  collect = false,
 }: {
+  /** Envío por pagar: el despacho no se suma (lo paga al recibir, al courier). */
+  collect?: boolean;
   /** Campaña de precios vigente (del `CatalogProvider`); decide si los códigos se suman a las líneas rebajadas. */
   campaign?: PublicCampaign | null;
   /** Catálogo vigente (del `CatalogProvider`). */
@@ -240,7 +246,11 @@ export function quoteOrder({
       : null;
 
   const options = shippingOptions(subtotal, regionId);
-  const shipping = shippingRate ? shippingFromRate(shippingRate) : (options.find((option) => option.id === shippingId) ?? null);
+  const shipping: ShippingQuote | null = collect
+    ? { id: COLLECT_CARRIER, name: COLLECT_LABEL, description: "Lo pagas al recibir, directamente al courier.", basePrice: 0, price: 0, free: false, available: true, carrier: COLLECT_CARRIER }
+    : shippingRate
+      ? shippingFromRate(shippingRate)
+      : (options.find((option) => option.id === shippingId) ?? null);
   const shippingCost = shipping?.available ? shipping.price : 0;
 
   return {

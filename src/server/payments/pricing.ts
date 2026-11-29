@@ -11,6 +11,7 @@ import { getSettings } from "@/server/repos/settings";
 import { getCustomer } from "@/server/repos/customers";
 import { validateDiscount } from "@/server/repos/discounts";
 import { DEFAULT_UNIT_GRAMS, verifyRate } from "@/server/shipping";
+import { COLLECT_CARRIER, collectFieldErrors, collectServiceName, isCollectCourier, type ShippingCollect } from "@/lib/shipping-collect";
 import type { CheckoutData } from "@/components/checkout/schema";
 import type { CarrierRate, Order, OrderLine, Shipment } from "@/server/types";
 
@@ -143,7 +144,25 @@ export async function priceOrder(data: CheckoutData): Promise<{ ok: true; quote:
   // Envío: tarifa de transportista verificada (HMAC) o método fijo de respaldo.
   const settings = await getSettings();
   let shipment: Shipment;
-  if (typeof data.shipping === "object") {
+  if (data.shippingPayment === "por_pagar") {
+    // Por pagar: la clienta paga el despacho al recibir, al courier. No se cobra nada en la tienda.
+    const problem = Object.values(collectFieldErrors(data))[0];
+    const mode = data.collectMode;
+    if (problem || (mode !== "domicilio" && mode !== "sucursal")) {
+      return { ok: false, field: "shipping", message: problem ?? "Elige si lo recibes en tu domicilio o lo retiras en una sucursal." };
+    }
+    let collect: ShippingCollect = { mode };
+    if (mode === "sucursal" && isCollectCourier(data.collectCourier)) {
+      collect = { mode, courier: data.collectCourier, branch: (data.collectBranch ?? "").trim() };
+    }
+    shipment = {
+      carrier: COLLECT_CARRIER,
+      serviceCode: mode === "sucursal" ? `por_pagar_sucursal_${collect.courier}` : "por_pagar_domicilio",
+      serviceName: collectServiceName(collect),
+      price: 0,
+      collect,
+    };
+  } else if (typeof data.shipping === "object") {
     const rate: CarrierRate = {
       carrier: data.shipping.carrier,
       serviceCode: data.shipping.serviceCode,

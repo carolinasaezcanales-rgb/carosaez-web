@@ -22,6 +22,7 @@ import { useCatalog } from "@/components/catalog-provider";
 import { useCart } from "@/stores/cart";
 import { useCheckout } from "@/stores/checkout";
 import type { StoreSettings } from "@/server/types";
+import { isCollectShipment, shippingAmountLabel } from "@/lib/shipping-collect";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -405,8 +406,8 @@ function Confirmation({ order, bank, offerAccount }: { order: PublicOrder; bank:
               )}
               <div className="flex justify-between gap-4">
                 <dt className="text-taupe">Envío</dt>
-                <dd className={cn("tabular-nums", order.shippingPrice === 0 && "text-bronze")}>
-                  {order.shippingPrice === 0 ? "Gratis" : formatPrice(order.shippingPrice)}
+                <dd className={cn("text-right tabular-nums", order.shippingPrice === 0 && !isCollectShipment(order.shipment) && "text-bronze")}>
+                  {shippingAmountLabel(order.shipment, order.shippingPrice, formatPrice)}
                 </dd>
               </div>
             </dl>

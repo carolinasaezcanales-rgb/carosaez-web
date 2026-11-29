@@ -7,6 +7,7 @@ import type { OrderMailData, RenderedMail } from "../types";
 import {
   addressLines, carrierLabel, firstName, giftBlock, greet, linesBlock, orderNumberBlock, orderUrl, paymentInfo, shippingInfo, totalsBlock, trackingLink,
 } from "./parts";
+import { shippingAmountLabel } from "@/lib/shipping-collect";
 
 const box = (inner: string) => callout(inner, { pad: "4px 44px 22px" });
 
@@ -53,7 +54,7 @@ export function orderConfirmation({ order, etaText, orderUrl: url }: OrderMailDa
     "",
     `Subtotal: ${formatPrice(order.subtotal)}`,
     ...(order.discount?.amount ? [`Descuento ${order.discount.code}: -${formatPrice(order.discount.amount)}`] : []),
-    `Envío: ${order.shippingPrice > 0 ? formatPrice(order.shippingPrice) : "Gratis"}`,
+    `Envío: ${shippingAmountLabel(order.shipment, order.shippingPrice, formatPrice)}`,
     `TOTAL: ${formatPrice(order.total)}`,
     "",
     `Envío a:\n  ${addrText}`,

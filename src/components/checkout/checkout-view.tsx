@@ -43,6 +43,7 @@ export function CheckoutView() {
     shippingId: draft.shipping,
     shippingRate: draft.shippingRate,
     regionId: draft.region,
+    collect: draft.shippingPayment === "por_pagar",
   });
 
   return (

@@ -10,6 +10,7 @@ import { addressKey, verifyAddress, type AddressCheckResponse, type AddressSugge
 import { AddressNotice, AddressStatus } from "@/components/checkout/address-notice";
 import { CheckoutProgress, type StepStatus } from "@/components/checkout/checkout-progress";
 import { CheckoutStep } from "@/components/checkout/checkout-step";
+import { CollectShipping, ShippingPaymentChoice } from "@/components/checkout/collect-shipping";
 import { useOfferedPayments } from "@/components/catalog-provider";
 import { hasPaymentLogo, PaymentLogo } from "@/components/checkout/payment-logo";
 import type { OrderQuote } from "@/components/checkout/pricing";
@@ -29,6 +30,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { placeOrder } from "@/lib/actions/checkout";
 import { formatMobile, formatRut, getRegion, regions } from "@/lib/chile";
 import { formatPrice } from "@/lib/format";
+import { COLLECT_LABEL, collectServiceName } from "@/lib/shipping-collect";
 import { cn } from "@/lib/utils";
 import { useCart } from "@/stores/cart";
 import { useCheckout, type CheckoutDraft } from "@/stores/checkout";
@@ -46,7 +48,7 @@ type StepId = (typeof STEPS)[number]["id"];
 const stepFields: Record<StepId, readonly CheckoutField[]> = {
   contacto: ["email", "phone"],
   entrega: ["firstName", "lastName", "region", "comuna", "address", "apartment", "rut", "notes", "giftMessage"],
-  envio: ["shipping"],
+  envio: ["shipping", "collectMode", "collectCourier", "collectBranch"],
   pago: ["payment", "discountCode", "items"],
 };
 
@@ -155,6 +157,7 @@ export function CheckoutForm({
 
   // La revisión de la dirección vale solo para la dirección exacta que se revisó.
   const { shippingRate, addressCheck: savedCheck, ...draftFields } = draft;
+  const collect = draft.shippingPayment === "por_pagar";
   const currentAddress = addressKey(draft);
   const addressCheck = currentAddress && savedCheck?.key === currentAddress ? savedCheck : null;
   const activeLookup = lookup && lookup.key === currentAddress ? lookup : null;
@@ -165,7 +168,8 @@ export function CheckoutForm({
   const payload: CheckoutInput = {
     ...draftFields,
     payment: paymentId ?? draftFields.payment,
-    shipping: (shippingRate ?? draftFields.shipping) as CheckoutInput["shipping"],
+    // Con envío por pagar no viaja ninguna tarifa: el servidor no cobra el despacho.
+    shipping: collect ? undefined : ((shippingRate ?? draftFields.shipping) as CheckoutInput["shipping"]),
     addressToken: addressCheck?.status === "verified" ? addressCheck.token : undefined,
     giftMessage,
     items: items.map(({ slug, option, quantity }) => ({ slug, option, quantity })),
@@ -233,7 +237,12 @@ export function CheckoutForm({
   const touch = (field: CheckoutField) => setTouched((current) => ({ ...current, [field]: true }));
 
   /** Props comunes para inputs de texto enlazados al borrador. */
-  const bind = (field: Exclude<keyof CheckoutDraft, "newsletter" | "shipping" | "shippingRate" | "payment" | "discountInfo" | "addressCheck">) => {
+  const bind = (
+    field: Exclude<
+      keyof CheckoutDraft,
+      "newsletter" | "shipping" | "shippingRate" | "payment" | "discountInfo" | "addressCheck" | "shippingPayment" | "collectMode" | "collectCourier"
+    >,
+  ) => {
     const error = errorFor(field);
     return {
       id: fieldId(field),
@@ -419,7 +428,13 @@ export function CheckoutForm({
         )}
       </>
     ),
-    envio: quote.shipping && (
+    envio: collect ? (
+      draft.collectMode ? (
+        collectServiceName({ mode: draft.collectMode, courier: draft.collectCourier || undefined, branch: draft.collectBranch })
+      ) : (
+        COLLECT_LABEL
+      )
+    ) : quote.shipping && (
       <>
         {quote.shipping.name}
         {dot}
@@ -633,26 +648,57 @@ export function CheckoutForm({
             id="envio"
             index={2}
             title="Envío"
-            description={draft.comuna ? `Opciones para ${draft.comuna}` : "Elige tu región y comuna para ver precios y plazos."}
+            description={
+              collect
+                ? "Lo pagas al recibir, directamente al courier."
+                : draft.comuna
+                  ? `Opciones para ${draft.comuna}`
+                  : "Elige tu región y comuna para ver precios y plazos."
+            }
             status={statusOf("envio")}
             summary={summaries.envio}
             onEdit={() => goTo("envio")}
           >
-            <ShippingOptions
-              region={draft.region}
-              comuna={draft.comuna}
-              items={items}
-              rate={draft.shippingRate}
-              legacySelected={draft.shippingRate === null && draft.shipping === "estandar"}
-              onSelectRate={(rate) => set({ shippingRate: rate, shipping: "" })}
-              onSelectLegacy={() => set({ shippingRate: null, shipping: "estandar" })}
-              error={errorFor("shipping")}
-              errorId={`${fieldId("shipping")}-error`}
-            />
-            {errorFor("shipping") && (
-              <p id={`${fieldId("shipping")}-error`} role="alert" className="mt-3 text-[0.75rem] text-[#a2533f]">
-                {errorFor("shipping")}
-              </p>
+            <ShippingPaymentChoice value={draft.shippingPayment} onChange={(value) => set({ shippingPayment: value })} />
+            {collect ? (
+              <CollectShipping
+                mode={draft.collectMode}
+                courier={draft.collectCourier}
+                address={{
+                  name: `${draft.firstName.trim()} ${draft.lastName.trim()}`.trim(),
+                  lines: [
+                    [draft.address.trim(), draft.apartment.trim()].filter(Boolean).join(", "),
+                    [draft.comuna, region?.name].filter(Boolean).join(", "),
+                  ].filter(Boolean),
+                }}
+                branchInput={bind("collectBranch")}
+                errors={{ mode: errorFor("collectMode"), courier: errorFor("collectCourier"), branch: errorFor("collectBranch") }}
+                onMode={(mode) => set({ collectMode: mode })}
+                onCourier={(courier) => {
+                  set({ collectCourier: courier });
+                  window.setTimeout(() => document.getElementById(fieldId("collectBranch"))?.focus({ preventScroll: true }), 60);
+                }}
+                onEditAddress={() => goTo("entrega", "address")}
+              />
+            ) : (
+              <>
+                <ShippingOptions
+                  region={draft.region}
+                  comuna={draft.comuna}
+                  items={items}
+                  rate={draft.shippingRate}
+                  legacySelected={draft.shippingRate === null && draft.shipping === "estandar"}
+                  onSelectRate={(rate) => set({ shippingRate: rate, shipping: "" })}
+                  onSelectLegacy={() => set({ shippingRate: null, shipping: "estandar" })}
+                  error={errorFor("shipping")}
+                  errorId={`${fieldId("shipping")}-error`}
+                />
+                {errorFor("shipping") && (
+                  <p id={`${fieldId("shipping")}-error`} role="alert" className="mt-3 text-[0.75rem] text-[#a2533f]">
+                    {errorFor("shipping")}
+                  </p>
+                )}
+              </>
             )}
             <StepActions>
               <Button type={submitIn("envio")} size="lg" className="w-full px-6 sm:w-auto sm:px-10">
@@ -704,6 +750,11 @@ export function CheckoutForm({
                     </span>
                   </p>
                 </div>
+                {collect && (
+                  <p className="mt-3 text-[0.75rem] leading-relaxed text-taupe">
+                    El envío es <span className="text-ink">por pagar</span>: no está incluido en este pago, lo pagas al recibir.
+                  </p>
+                )}
               </>
             ) : (
               <NoPaymentNotice />

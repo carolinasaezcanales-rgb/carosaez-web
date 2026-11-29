@@ -5,6 +5,7 @@ import { z } from "zod";
 import { GIFT_MESSAGE_MAX } from "@/components/cart/gift";
 import { paymentMethodIds, shippingMethodIds } from "@/components/checkout/pricing";
 import { isComunaOf, isRegionId, isValidMobile, isValidRut, METROPOLITAN_REGION } from "@/lib/chile";
+import { BRANCH_MAX_LENGTH, collectCourierIds, collectFieldErrors } from "@/lib/shipping-collect";
 import { MAX_QUANTITY } from "@/stores/cart";
 
 /** Cotización de transportista elegida (viaja firmada: el servidor la verifica con `verifyRate`). */
@@ -40,8 +41,14 @@ export const checkoutSchema = z.object({
   notes: text(240),
   /** Comprobante firmado de que la dirección se encontró en el mapa del transportista (`/api/envio/direccion`). Opcional. */
   addressToken: z.string().max(400).optional(),
-  // Método fijo de respaldo (id) o tarifa de transportista firmada por el servidor.
-  shipping: z.union([z.enum(shippingMethodIds), shippingRateSchema], { error: "Elige cómo quieres recibir tu pedido." }),
+  // Método fijo de respaldo (id) o tarifa de transportista firmada por el servidor. Con envío por pagar no se usa.
+  shipping: z.union([z.enum(shippingMethodIds), shippingRateSchema], { error: "Elige cómo quieres recibir tu pedido." }).optional(),
+  /** `pagado` (se cobra en la tienda) o `por_pagar` (lo paga al recibir, al courier). Por defecto, pagado. */
+  shippingPayment: z.enum(["pagado", "por_pagar"]).optional(),
+  /** Solo por pagar: a domicilio o retiro en sucursal; courier y sucursal escrita a mano. */
+  collectMode: z.enum(["", "domicilio", "sucursal"]).optional(),
+  collectCourier: z.enum(["", ...collectCourierIds]).optional(),
+  collectBranch: text(BRANCH_MAX_LENGTH).optional(),
   payment: z.enum(paymentMethodIds, { error: "Elige un medio de pago." }),
   discountCode: text(32),
   giftMessage: text(GIFT_MESSAGE_MAX),
@@ -77,6 +84,9 @@ export const fieldOrder: CheckoutField[] = [
   "notes",
   "giftMessage",
   "shipping",
+  "collectMode",
+  "collectCourier",
+  "collectBranch",
   "payment",
   "discountCode",
   "items",
@@ -91,7 +101,10 @@ const asText = (value: unknown) => (typeof value === "string" ? value.trim() : "
  */
 export function validateCheckout(input: unknown): { data: CheckoutData | null; errors: FieldErrors } {
   const errors: FieldErrors = {};
-  const result = checkoutSchema.safeParse(input);
+  const given = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+  // Con envío por pagar la tarifa del paso «Envío» no cuenta (ni siquiera una vencida o a medio elegir).
+  const collect = given.shippingPayment === "por_pagar";
+  const result = checkoutSchema.safeParse(collect ? { ...given, shipping: undefined } : input);
 
   if (!result.success) {
     for (const issue of result.error.issues) {
@@ -103,7 +116,7 @@ export function validateCheckout(input: unknown): { data: CheckoutData | null; e
     }
   }
 
-  const raw = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+  const raw = given;
   const region = asText(raw.region);
   const comuna = asText(raw.comuna);
   const discountCode = asText(raw.discountCode);
@@ -111,8 +124,15 @@ export function validateCheckout(input: unknown): { data: CheckoutData | null; e
   if (!errors.region && !errors.comuna && !isComunaOf(region, comuna)) {
     errors.comuna = "Elige una comuna de tu región.";
   }
-  if (!errors.shipping && raw.shipping === "express" && region && region !== METROPOLITAN_REGION) {
-    errors.shipping = "El envío express solo está disponible en la Región Metropolitana.";
+  if (collect) {
+    for (const [field, message] of Object.entries(collectFieldErrors(raw)) as [CheckoutField, string][]) {
+      errors[field] ??= message;
+    }
+  } else {
+    if (!errors.shipping && (raw.shipping === undefined || raw.shipping === "")) errors.shipping = "Elige cómo quieres recibir tu pedido.";
+    if (!errors.shipping && raw.shipping === "express" && region && region !== METROPOLITAN_REGION) {
+      errors.shipping = "El envío express solo está disponible en la Región Metropolitana.";
+    }
   }
   // El código se valida de verdad en el servidor (`validateDiscount`); aquí solo su forma.
   if (!errors.discountCode && discountCode && !/^[A-Za-z0-9_-]{2,32}$/.test(discountCode)) {
