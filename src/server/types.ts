@@ -6,8 +6,8 @@
 import type { PricingParams } from "@/lib/pricing/params";
 
 export type OrderStatus =
-  | "pending_payment" // creada, esperando retorno de Webpay
-  | "payment_failed"  // Webpay rechazó / el cliente anuló
+  | "pending_payment" // creada, esperando el pago (retorno de Webpay / Mercado Pago, o la transferencia)
+  | "payment_failed"  // la pasarela rechazó / el cliente anuló / venció el plazo para pagar
   | "paid"            // pagada, por preparar
   | "preparing"       // en preparación
   | "shipped"         // despachada (con tracking)
@@ -118,6 +118,14 @@ export type Order = {
     transactionDate?: string;
     responseCode?: number;
     raw?: unknown;
+    /** Mercado Pago (Checkout Pro): preferencia creada para el pedido y hasta cuándo se puede pagar (ISO). */
+    preferenceId?: string;
+    preferenceExpiresAt?: string;
+    /** Mercado Pago: id del pago aprobado que pagó el pedido (N.º de operación). Solo ese pago cuenta para el pedido. */
+    paymentId?: string;
+    /** Mercado Pago: `payment_type_id` (credit_card | debit_card | prepaid_card | account_money) y `payment_method_id` (visa, master…). */
+    paymentType?: string;
+    paymentMethod?: string;
   };
   stockReserved: boolean;
   newsletterOptIn: boolean;

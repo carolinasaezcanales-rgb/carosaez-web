@@ -61,6 +61,13 @@ export const serverEnv = {
     apiKeySecret: read("TBK_API_KEY_SECRET"),
   },
 
+  mercadopago: {
+    /** Access token de la cuenta (credencial de PRODUCCIÓN: cada pago aprobado es dinero real). Vacío = Mercado Pago no se ofrece. */
+    accessToken: read("MP_ACCESS_TOKEN").trim(),
+    /** Clave secreta de Webhooks (panel de Mercado Pago). Con valor, el webhook exige la firma `x-signature`. */
+    webhookSecret: read("MP_WEBHOOK_SECRET").trim(),
+  },
+
   /** Generación de imágenes (Google Gemini). Solo servidor/scripts; la clave vive en .env.local o SSM, nunca en el código. */
   gemini: {
     apiKey: read("GEMINI_API_KEY"),

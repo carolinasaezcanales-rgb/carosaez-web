@@ -4,6 +4,7 @@ import { serverEnv } from "@/server/env";
 import { sendCartReminders } from "@/server/carts/recovery";
 import { ensureGeneralCatalogFresh } from "@/server/catalog/general-catalog";
 import { sendDueCampaigns } from "@/server/mail/due-campaigns";
+import { reconcilePendingOrders } from "@/server/payments/flow";
 import { expirePendingOrders } from "@/server/repos/orders";
 import { submitIndexNow } from "@/server/seo/indexnow";
 import { autoCloseCertificate } from "@/server/shipping/certificates";
@@ -69,7 +70,10 @@ async function tick(request: Request) {
   try {
     const settings = await loadShippingSettings().catch(() => null);
     const steps = [
-      await step("expirePendingOrders", () => expirePendingOrders()),
+      // Primero se pregunta a las pasarelas (Webpay, Mercado Pago) por los pedidos pendientes; un pedido de Mercado Pago
+      // nunca se vence a ciegas: el cobro allá no depende de nosotros, así que lo cierra solo la reconciliación.
+      await step("reconcilePayments", () => reconcilePendingOrders({ force: true })),
+      await step("expirePendingOrders", () => expirePendingOrders({ filter: (order) => order.payment.provider !== "mercadopago" })),
       await step("campaigns", () => sendDueCampaigns()),
       await step("cartReminders", () => sendCartReminders()),
       await step("labels", () => retryPendingLabels({ limit: 10 })),

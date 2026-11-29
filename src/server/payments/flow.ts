@@ -16,6 +16,7 @@ import { ddb, table } from "@/server/aws";
 import { serverEnv } from "@/server/env";
 import { sendMail } from "@/server/mail";
 import { auditPayment } from "@/server/payments/audit";
+import { reconcileMercadoPagoOrder } from "@/server/payments/mercadopago-flow";
 import {
   commitTransaction,
   createTransaction,
@@ -339,9 +340,15 @@ export async function processReturn(params: ReturnParams): Promise<ReturnOutcome
 
 let lastSweep = 0;
 
+/** Mercado Pago: un pedido pendiente se consulta desde los 2 minutos (por si no llegaron ni el retorno ni el webhook). */
+const MP_RECONCILE_AFTER_MINUTES = 2;
+
 /**
  * Cierra pedidos Webpay que quedaron en `pending_payment` (el cliente cerró la ventana sin volver):
  * si Transbank dice AUTHORIZED se marca pagado; si no, `payment_failed` y se libera el stock.
+ * Los de Mercado Pago se consultan por referencia externa: con un pago aprobado se marcan pagados a cualquier edad;
+ * sin pago se cierran solo cuando venció su plazo para pagar (nunca antes, aunque la pasada sea forzada), y si
+ * Mercado Pago no responde quedan como están.
  * Throttled a una vez cada 5 minutos por instancia. También se puede llamar desde el admin.
  */
 export async function reconcilePendingOrders(opts: { force?: boolean; olderThanMinutes?: number } = {}): Promise<{ checked: number; paid: number; failed: number }> {
@@ -351,7 +358,26 @@ export async function reconcilePendingOrders(opts: { force?: boolean; olderThanM
   const cutoff = now - (opts.olderThanMinutes ?? 30) * 60_000;
   const stats = { checked: 0, paid: 0, failed: 0 };
   const { items } = await listOrders({ status: "pending_payment", limit: 50 });
+  const mercadoPagoCutoff = now - Math.min(opts.olderThanMinutes ?? 30, MP_RECONCILE_AFTER_MINUTES) * 60_000;
   for (const order of items) {
+    if (order.payment.provider === "mercadopago") {
+      if (Date.parse(order.createdAt) > mercadoPagoCutoff) continue;
+      stats.checked++;
+      try {
+        const settled = await reconcileMercadoPagoOrder(order, now);
+        if (settled.notify) await notifyOrderPaid(order.orderNumber);
+        if (settled.result === "paid") {
+          await auditPayment("mercadopago.reconciled.paid", order.orderNumber);
+          stats.paid++;
+        } else if (settled.result === "closed") {
+          stats.failed++;
+        }
+      } catch (error) {
+        // Sin respuesta de Mercado Pago no se sabe si pagó: el pedido sigue pendiente y se reintenta en la próxima pasada.
+        console.error("[pagos] no se pudo conciliar con Mercado Pago", order.orderNumber, error instanceof Error ? error.message : "");
+      }
+      continue;
+    }
     if (order.payment.provider !== "webpay" || !order.payment.token) continue;
     if (Date.parse(order.createdAt) > cutoff) continue;
     stats.checked++;
