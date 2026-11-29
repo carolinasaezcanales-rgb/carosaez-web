@@ -1,4 +1,4 @@
-export type AuthStep = "login" | "new_password" | "totp" | "forgot" | "reset";
+export type AuthStep = "login" | "new_password" | "totp" | "forgot" | "reset" | /* ingreso con código por correo */ "otp_email" | "otp_code";
 
 export type AuthState = {
   step: AuthStep;

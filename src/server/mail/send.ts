@@ -26,7 +26,7 @@ import type { MailOptions, RenderedMail, SendResult } from "./types";
 
 const MARKETING: MailKind[] = ["newsletter_welcome", "newsletter_campaign", "cart_recovery"];
 /** Correos cuyo asunto lleva un código de acceso: en el registro se guarda con el código tachado. */
-const SECRET_SUBJECT: MailKind[] = ["otp", "seller_otp"];
+const SECRET_SUBJECT: MailKind[] = ["otp", "admin_otp", "seller_otp"];
 /** Asunto tal como se guarda en el registro de correos (nunca con un código de acceso). */
 const loggedSubject = (kind: MailKind, subject: string) => (SECRET_SUBJECT.includes(kind) ? maskCodes(subject) : subject);
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;

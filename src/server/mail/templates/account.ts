@@ -3,6 +3,41 @@ import { C, SANS, SERIF, button, callout, divider, esc, eyebrow, heading, layout
 import type { OtpData, RenderedMail, WelcomeData } from "../types";
 import { greet } from "./parts";
 
+/** Código para entrar al panel de administración (8 dígitos). Solo se envía a los correos autorizados. */
+export function adminOtp(data: OtpData): RenderedMail {
+  const minutes = data.minutes ?? 10;
+  const code = String(data.code).replace(/\s/g, "");
+  const shown = code.length === 8 ? `${code.slice(0, 4)} ${code.slice(4)}` : code;
+  const subject = `${code} es tu código para el panel de ${site.shortName}`;
+  const body = [
+    eyebrow("Administración"),
+    heading("Entra al *panel*"),
+    paragraph(`Usa este código para ingresar a la administración de ${site.name}. Vence en ${minutes} minutos y sirve una sola vez.`, { align: "center", pad: "0 56px 22px" }),
+    callout(
+      `<p class="code t-ink" style="margin:0;font-family:${SANS};font-size:34px;line-height:48px;letter-spacing:0.24em;padding-left:0.24em;color:${C.ink};font-weight:500">${esc(shown)}</p>`,
+    ),
+    paragraph(
+      "¿No fuiste tú? No hagas nada: sin este código nadie puede entrar. No lo reenvíes ni lo dictes a nadie; si te llegan códigos que no pediste, avisa a quien administra la tienda.",
+      { align: "center", muted: true, size: 12, pad: "0 56px 24px" },
+    ),
+  ].join("");
+  const text = [
+    `Usa este código para ingresar a la administración de ${site.name}:`,
+    "",
+    `    ${shown}`,
+    "",
+    `Vence en ${minutes} minutos y sirve una sola vez.`,
+    "",
+    "¿No fuiste tú? No hagas nada: sin este código nadie puede entrar. No lo reenvíes ni lo dictes a nadie.",
+    txt.footer(),
+  ].join("\n");
+  return {
+    subject,
+    html: layout({ title: subject, preheader: `Tu código es ${shown}. Vence en ${minutes} minutos.`, body, footer: "compact", reason: "Te enviamos este código porque alguien pidió entrar al panel con tu correo." }),
+    text,
+  };
+}
+
 export function otp(data: OtpData): RenderedMail {
   const minutes = data.minutes ?? 10;
   const code = String(data.code).replace(/\s/g, "");

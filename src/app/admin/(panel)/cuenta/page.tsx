@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { ChangePasswordForm, TotpPanel } from "@/components/admin/auth/account-forms";
 import { PageHeader, Panel } from "@/components/admin/ui/page-header";
 import { Skeleton } from "@/components/admin/ui/skeleton";
-import { getAdminMfaEnabled, requireAdmin } from "@/server/auth/admin";
+import { getAdminMfaEnabled, isAdminOtpMode, requireAdmin } from "@/server/auth/admin";
 import { signOut } from "@/server/auth/admin-actions";
 import { Button } from "@/components/ui/button";
 
@@ -22,6 +22,30 @@ export default function CuentaPage() {
 
 async function Account() {
   const admin = await requireAdmin();
+  if (isAdminOtpMode()) {
+    return (
+      <div className="space-y-6">
+        <Panel title="Sesión">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-[0.9375rem] text-ink">{admin.email}</p>
+              <p className="text-[0.75rem] text-taupe">Administradora · la sesión dura 30 días en este dispositivo.</p>
+            </div>
+            <form action={signOut}>
+              <Button type="submit" variant="outline" size="sm">Cerrar sesión</Button>
+            </form>
+          </div>
+        </Panel>
+        <Panel title="Cómo se ingresa">
+          <p className="max-w-prose text-[0.8125rem] leading-relaxed text-taupe">
+            Al panel se entra solo con un código de 8 dígitos que enviamos a tu correo: no hay contraseña que recordar ni
+            que cambiar. El código vence en 10 minutos y sirve una sola vez. Cuida el acceso a tu correo: quien pueda
+            leerlo puede entrar al panel. Si usas un computador compartido, cierra la sesión al terminar.
+          </p>
+        </Panel>
+      </div>
+    );
+  }
   const mfa = await getAdminMfaEnabled();
   return (
     <div className="space-y-6">

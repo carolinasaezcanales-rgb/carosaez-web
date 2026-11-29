@@ -279,7 +279,7 @@ export type StoreSettings = {
 };
 
 export type MailKind =
-  | "otp" | "welcome" | "order_confirmation" | "order_shipped" | "order_delivered"
+  | "otp" | "admin_otp" | "welcome" | "order_confirmation" | "order_shipped" | "order_delivered"
   | "newsletter_welcome" | "newsletter_campaign" | "cart_recovery" | "contact_received" | "contact_admin" | "admin_new_order" | "admin_low_stock" | "admin_shipping_notice"
   | "seller_otp" | "seller_welcome" | "seller_withdrawal_paid" | "seller_sale" | "seller_commission_available"
   | "ticket_opened" | "ticket_reply" | "ticket_resolved" | "ticket_link" | "ticket_admin";

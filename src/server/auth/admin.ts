@@ -1,9 +1,14 @@
 /**
- * Sesión de administración (Cognito user pool `carosaez-admin`, grupo `admin`).
- * Cookies httpOnly: `cs_admin` (idToken), `cs_admin_at`, `cs_admin_rt`. El proxy refresca
- * los tokens vencidos; aquí se verifica la firma (aws-jwt-verify) y la pertenencia al grupo.
- * Las Server Actions de login viven en `admin-actions.ts` (un archivo "use server"
- * solo puede exportar funciones async).
+ * Sesión de administración. Este módulo es la puerta única para el resto del panel.
+ *
+ * Con `DATABASE_URL` (Kilby, PostgreSQL) el ingreso es SOLO con código por correo para los correos autorizados
+ * (`admin-otp.ts` / `admin-session.ts`): la cookie `cs_admin` lleva un token firmado por la tienda, 30 días.
+ *
+ * Sin `DATABASE_URL` rige el camino original de AWS (Cognito user pool `carosaez-admin`, grupo `admin`):
+ * cookies httpOnly `cs_admin` (idToken), `cs_admin_at`, `cs_admin_rt`; el proxy refresca los tokens vencidos y aquí
+ * se verifica la firma (aws-jwt-verify) y la pertenencia al grupo.
+ *
+ * Las Server Actions de login viven en `admin-actions.ts` (un archivo "use server" solo puede exportar funciones async).
  */
 import { CognitoJwtVerifier } from "aws-jwt-verify";
 import { cookies } from "next/headers";
@@ -11,6 +16,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { serverEnv } from "@/server/env";
+import { adminOtpSession, isAdminOtpConfigured } from "./admin-otp";
 import {
   ADMIN_ACCESS_COOKIE,
   ADMIN_CHALLENGE_COOKIE,
@@ -24,7 +30,11 @@ export { ADMIN_ACCESS_COOKIE, ADMIN_CHALLENGE_COOKIE, ADMIN_COOKIE, ADMIN_REFRES
 
 export type AdminSession = { email: string; sub: string; name?: string; groups: string[] };
 
+/** true con PostgreSQL (Kilby): el panel se abre con código por correo, sin Cognito. */
+export const isAdminOtpMode = () => Boolean(process.env.DATABASE_URL);
+
 export function isAdminAuthConfigured() {
+  if (isAdminOtpMode()) return isAdminOtpConfigured();
   return Boolean(serverEnv.cognito.adminPoolId && serverEnv.cognito.adminClientId);
 }
 
@@ -58,6 +68,7 @@ export const getAdminSession = cache(async (): Promise<AdminSession | null> => {
   // La verificación del JWT compara con la hora actual: debe ocurrir en tiempo de petición (Cache Components).
   await connection();
   const jar = await cookies();
+  if (isAdminOtpMode()) return adminOtpSession(jar.get(ADMIN_COOKIE)?.value);
   return verifyAdminToken(jar.get(ADMIN_COOKIE)?.value);
 });
 
@@ -102,6 +113,7 @@ export const adminCookieOptions = baseCookie;
 
 /** ¿El administrador tiene TOTP activo? (consulta Cognito con el token de acceso). */
 export async function getAdminMfaEnabled(): Promise<boolean> {
+  if (isAdminOtpMode()) return false;
   const accessToken = await getAdminAccessToken();
   if (!accessToken) return false;
   try {

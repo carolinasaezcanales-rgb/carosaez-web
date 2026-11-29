@@ -11,9 +11,8 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto
 import { deriveKey, OTP_MAX_ATTEMPTS, OTP_TTL_SECONDS } from "./customer-shared";
 
 export const OTP_LENGTH = 6;
-const CODE_RE = new RegExp(`^\\d{${OTP_LENGTH}}$`);
-/** true si el texto son exactamente los 6 dígitos del código. */
-export const isOtpCode = (value: string) => CODE_RE.test(value);
+/** true si el texto son exactamente los dígitos del código (6 para las compradoras; el panel usa 8). */
+export const isOtpCode = (value: string, length: number = OTP_LENGTH) => value.length === length && /^\d+$/.test(value);
 
 /** Documento de `store.auth_otp` (uno por correo: pedir otro código reemplaza al anterior). Tiempos en segundos. */
 export type OtpRecord = {
@@ -35,8 +34,8 @@ export type OtpVerdict =
   /** No hay código vigente para este navegador (venció, se pidió otro o ya se usó). */
   | { outcome: "expired" };
 
-export function generateOtpCode(): string {
-  return String(randomInt(0, 10 ** OTP_LENGTH)).padStart(OTP_LENGTH, "0");
+export function generateOtpCode(length: number = OTP_LENGTH): string {
+  return String(randomInt(0, 10 ** length)).padStart(length, "0");
 }
 
 export const newChallengeId = () => randomBytes(18).toString("base64url");
@@ -66,7 +65,7 @@ export function newOtpRecord(email: string, cid: string, code: string, now: numb
  */
 export function judgeOtp(
   record: OtpRecord | null | undefined,
-  attempt: { email: string; cid: string; code: string },
+  attempt: { email: string; cid: string; code: string; /** Largo esperado del código (por defecto 6). */ length?: number },
   now: number = Date.now(),
   secret?: string,
 ): OtpVerdict {
@@ -78,7 +77,7 @@ export function judgeOtp(
   if (!Number.isFinite(expiresAt) || expiresAt <= Math.floor(now / 1000)) return { outcome: "expired" };
   // Sin contador fiable no se compara nada; pasado el tope tampoco (aunque el código venga correcto).
   if (!Number.isInteger(attempts) || attempts < 1 || attempts > OTP_MAX_ATTEMPTS) return { outcome: "locked" };
-  if (isOtpCode(attempt.code) && sameHash(record.codeHash, hashOtp(attempt.email, attempt.cid, attempt.code, secret))) {
+  if (isOtpCode(attempt.code, attempt.length) && sameHash(record.codeHash, hashOtp(attempt.email, attempt.cid, attempt.code, secret))) {
     return { outcome: "ok" };
   }
   const attemptsLeft = OTP_MAX_ATTEMPTS - attempts;

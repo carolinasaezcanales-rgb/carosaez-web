@@ -1,6 +1,6 @@
 import type { MailKind } from "@/server/types";
 import { adminLowStock, adminNewOrder, adminShippingNotice } from "./templates/admin";
-import { otp, welcome } from "./templates/account";
+import { adminOtp, otp, welcome } from "./templates/account";
 import { contactAdmin, contactReceived } from "./templates/contact";
 import { sellerCommissionAvailable, sellerSale } from "./templates/seller-sale";
 import { sellerOtp, sellerWelcome, sellerWithdrawalPaid } from "./templates/sellers";
@@ -12,6 +12,7 @@ import type { OrderMailData, RenderContext, RenderedMail } from "./types";
 /** Plantillas disponibles, en el orden en que se muestran en /dev/correos y en el admin. */
 export const mailKinds: { kind: MailKind; label: string; audience: "cliente" | "interno" | "marketing"; description: string }[] = [
   { kind: "otp", label: "Código de acceso", audience: "cliente", description: "Código de 6 dígitos para entrar a la cuenta (vence en 10 min)." },
+  { kind: "admin_otp", label: "Código del panel", audience: "interno", description: "Código de 8 dígitos para entrar a la administración (vence en 10 min)." },
   { kind: "welcome", label: "Bienvenida a la cuenta", audience: "cliente", description: "Se envía al verificar el primer código." },
   { kind: "order_confirmation", label: "Confirmación de pedido", audience: "cliente", description: "Al pagarse el pedido (o al recibirlo si es transferencia)." },
   { kind: "order_shipped", label: "Pedido despachado", audience: "cliente", description: "Con transportista, seguimiento y botón de rastreo." },
@@ -53,6 +54,8 @@ export function renderMail(kind: MailKind, data: unknown, ctx: RenderContext = {
   switch (kind) {
     case "otp":
       return otp(d);
+    case "admin_otp":
+      return adminOtp(d);
     case "welcome":
       return welcome(d);
     case "order_confirmation":

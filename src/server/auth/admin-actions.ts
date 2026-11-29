@@ -27,16 +27,20 @@ import {
   clearAdminCookies,
   getAdminAccessToken,
   isAdminAuthConfigured,
+  isAdminOtpMode,
   requireAdmin,
   setAdminCookies,
   verifyAdminToken,
 } from "./admin";
+import { requestAdminCode, signOutAdminOtp, verifyAdminCode } from "./admin-otp";
 import type { AccountState, AuthState } from "./admin-types";
 import { hit, reset } from "./rate-limit";
 
 /* ——— utilidades ——— */
 
 const NOT_CONFIGURED = "El acceso de administración aún no está configurado en este entorno.";
+/** Con ingreso por código no hay contraseña ni autenticador que administrar. */
+const OTP_ONLY = "Aquí se ingresa solo con un código por correo: no hay contraseña ni autenticador que configurar.";
 
 function safeNext(value: FormDataEntryValue | null) {
   const v = typeof value === "string" ? value : "";
@@ -141,11 +145,32 @@ async function proceed(
   return { step: "login", error: "No pudimos iniciar sesión. Intenta nuevamente." };
 }
 
+/* ——— ingreso con código por correo (PostgreSQL / Kilby) ——— */
+
+/** Pide el código. Responde igual para cualquier correo: no revela cuáles tienen acceso. */
+export async function requestAdminOtp(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const email = String(formData.get("email") ?? "").trim();
+  if (!isAdminOtpMode()) return { step: "otp_email", email, error: NOT_CONFIGURED };
+  const result = await requestAdminCode(email);
+  if (!result.ok) return { step: "otp_email", email, error: result.error };
+  return { step: "otp_code", email: result.email, info: formData.get("nav") === "resend" ? "Si el correo tiene acceso, enviamos un código nuevo. El anterior ya no sirve." : undefined };
+}
+
+/** Verifica el código y abre la sesión de 30 días. */
+export async function verifyAdminOtp(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const email = String(formData.get("email") ?? "").trim();
+  if (!isAdminOtpMode()) return { step: "otp_email", email, error: NOT_CONFIGURED };
+  const result = await verifyAdminCode(formData.get("code"));
+  if (!result.ok) return { step: result.restart ? "otp_email" : "otp_code", email, error: result.error };
+  redirect(safeNext(formData.get("next")));
+}
+
 /* ——— login ——— */
 
 const loginSchema = z.object({ email: z.email().max(200), password: z.string().min(1).max(256) });
 
 export async function signIn(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  if (isAdminOtpMode()) return { step: "login", error: OTP_ONLY };
   if (!isAdminAuthConfigured()) return { step: "login", error: NOT_CONFIGURED };
   const parsed = loginSchema.safeParse({
     email: String(formData.get("email") ?? "").trim().toLowerCase(),
@@ -183,6 +208,7 @@ const newPasswordSchema = z
   .refine((v) => v.password === v.confirm, { message: "Las contraseñas no coinciden.", path: ["confirm"] });
 
 export async function respondNewPassword(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  if (isAdminOtpMode()) return { step: "login", error: OTP_ONLY };
   const challenge = await readChallenge();
   if (!challenge || challenge.n !== "NEW_PASSWORD_REQUIRED") {
     return { step: "login", error: "La sesión de acceso venció. Inicia sesión de nuevo." };
@@ -209,6 +235,7 @@ export async function respondNewPassword(_prev: AuthState, formData: FormData): 
 }
 
 export async function verifyTotp(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  if (isAdminOtpMode()) return { step: "login", error: OTP_ONLY };
   const challenge = await readChallenge();
   if (!challenge || challenge.n !== "SOFTWARE_TOKEN_MFA") {
     return { step: "login", error: "La sesión de acceso venció. Inicia sesión de nuevo." };
@@ -236,6 +263,10 @@ export async function verifyTotp(_prev: AuthState, formData: FormData): Promise<
 }
 
 export async function signOut() {
+  if (isAdminOtpMode()) {
+    await signOutAdminOtp();
+    redirect("/admin/login");
+  }
   const jar = await cookies();
   const refresh = jar.get(ADMIN_REFRESH_COOKIE)?.value;
   const idToken = jar.get("cs_admin")?.value;
@@ -255,6 +286,7 @@ export async function signOut() {
 /* ——— recuperar contraseña ——— */
 
 export async function forgotPassword(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  if (isAdminOtpMode()) return { step: "login", error: OTP_ONLY };
   if (!isAdminAuthConfigured()) return { step: "forgot", error: NOT_CONFIGURED };
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   if (!z.email().safeParse(email).success) return { step: "forgot", error: "Ingresa un correo válido." };
@@ -281,6 +313,7 @@ const resetSchema = z
   .refine((v) => v.password === v.confirm, { message: "Las contraseñas no coinciden.", path: ["confirm"] });
 
 export async function confirmForgotPassword(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  if (isAdminOtpMode()) return { step: "login", error: OTP_ONLY };
   const raw = {
     email: String(formData.get("email") ?? "").trim().toLowerCase(),
     code: String(formData.get("code") ?? "").replace(/\s/g, ""),
@@ -318,6 +351,7 @@ const changeSchema = z
   .refine((v) => v.password === v.confirm, { message: "Las contraseñas no coinciden.", path: ["confirm"] });
 
 export async function changePassword(_prev: AccountState, formData: FormData): Promise<AccountState> {
+  if (isAdminOtpMode()) return { error: OTP_ONLY };
   const admin = await requireAdmin();
   const parsed = changeSchema.safeParse({
     current: formData.get("current"),
@@ -345,6 +379,7 @@ export async function changePassword(_prev: AccountState, formData: FormData): P
 }
 
 export async function startTotpSetup(): Promise<AccountState> {
+  if (isAdminOtpMode()) return { error: OTP_ONLY };
   const admin = await requireAdmin();
   const accessToken = await getAdminAccessToken();
   if (!accessToken) return { error: "Tu sesión venció. Vuelve a iniciar sesión." };
@@ -361,6 +396,7 @@ export async function startTotpSetup(): Promise<AccountState> {
 }
 
 export async function confirmTotpSetup(_prev: AccountState, formData: FormData): Promise<AccountState> {
+  if (isAdminOtpMode()) return { error: OTP_ONLY };
   const admin = await requireAdmin();
   const code = String(formData.get("code") ?? "").replace(/\s/g, "");
   if (!/^\d{6}$/.test(code)) return { error: "Ingresa el código de 6 dígitos." };
@@ -385,6 +421,7 @@ export async function confirmTotpSetup(_prev: AccountState, formData: FormData):
 }
 
 export async function disableTotp(): Promise<AccountState> {
+  if (isAdminOtpMode()) return { error: OTP_ONLY };
   const admin = await requireAdmin();
   const accessToken = await getAdminAccessToken();
   if (!accessToken) return { error: "Tu sesión venció. Vuelve a iniciar sesión." };

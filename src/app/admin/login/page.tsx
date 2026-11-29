@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { LoginFlow } from "@/components/admin/auth/login-flow";
+import { OtpLogin } from "@/components/admin/auth/otp-login";
 import { Skeleton } from "@/components/admin/ui/skeleton";
 import { Wordmark } from "@/components/brand/logo";
 import { StarDivider } from "@/components/brand/sparkle";
-import { getAdminSession, isAdminAuthConfigured } from "@/server/auth/admin";
+import { getAdminSession, isAdminAuthConfigured, isAdminOtpMode } from "@/server/auth/admin";
 
 export const metadata: Metadata = { title: "Ingresar" };
 
@@ -48,9 +49,9 @@ async function LoginGate({ searchParams }: { searchParams: Promise<Record<string
   if (!isAdminAuthConfigured()) {
     return (
       <p role="alert" className="text-[0.8125rem] text-taupe">
-        El acceso de administración aún no está configurado en este entorno (faltan las variables de Cognito).
+        El acceso de administración aún no está configurado en este entorno.
       </p>
     );
   }
-  return <LoginFlow next={next} />;
+  return isAdminOtpMode() ? <OtpLogin next={next} /> : <LoginFlow next={next} />;
 }

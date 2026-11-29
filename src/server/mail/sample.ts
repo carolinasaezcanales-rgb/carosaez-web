@@ -71,6 +71,8 @@ export function previewMailData(kind: MailKind): unknown {
   switch (kind) {
     case "otp":
       return { code: "482915", name: "Valentina" };
+    case "admin_otp":
+      return { code: "48291573" };
     case "welcome":
       return { name: "Valentina" };
     case "seller_otp":
