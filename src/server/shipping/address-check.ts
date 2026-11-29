@@ -39,6 +39,13 @@ export type AddressLookup = {
   searchStreets(county: string, street: string, signal?: AbortSignal): Promise<string[]>;
 };
 
+/**
+ * Siempre el mapa de PRODUCCIÓN de Chilexpress, aunque `CHILEXPRESS_ENV` diga «test» (así está la tienda mientras las
+ * etiquetas sigan simuladas): es una consulta de solo lectura y el mapa del ambiente de prueba está incompleto (no
+ * conoce, por ejemplo, Av. Libertad 500 en Viña del Mar ni Arturo Prat 250 en Temuco; medido el 29-nov-2026).
+ */
+const georeferenceUrl = (path: string) => `${chilexpressBaseUrl("production")}/georeference/api/v1.0/${path}`;
+
 /** Tope de cada consulta al transportista. */
 const LOOKUP_TIMEOUT_MS = 2500;
 /** Tope de toda la verificación (ubicar la dirección y, si no está, buscar parecidas). */
@@ -54,7 +61,7 @@ type StreetsResponse = { statusCode?: number; streets?: { streetName?: string }[
 
 export const chilexpressLookup: AddressLookup = {
   async locate(county, street, number, signal) {
-    const json = await requestJson<GeoreferenceResponse>("POST", `${chilexpressBaseUrl()}/georeference/api/v1.0/addresses/georeference`, {
+    const json = await requestJson<GeoreferenceResponse>("POST", georeferenceUrl("addresses/georeference"), {
       headers: headers(),
       body: { countyName: county, streetName: upperAscii(street), number },
       signal: timeoutSignal(LOOKUP_TIMEOUT_MS, signal),
@@ -65,7 +72,7 @@ export const chilexpressLookup: AddressLookup = {
     throw new Error(`Chilexpress georreferencia: respuesta inesperada (${String(json.statusCode)})`);
   },
   async searchStreets(county, street, signal) {
-    const json = await requestJson<StreetsResponse>("POST", `${chilexpressBaseUrl()}/georeference/api/v1.0/streets/search`, {
+    const json = await requestJson<StreetsResponse>("POST", georeferenceUrl("streets/search"), {
       headers: headers(),
       body: { countyName: county, streetName: upperAscii(street), pointsOfInterestEnabled: false, streetNameEnabled: true, roadType: 0 },
       signal: timeoutSignal(LOOKUP_TIMEOUT_MS, signal),
