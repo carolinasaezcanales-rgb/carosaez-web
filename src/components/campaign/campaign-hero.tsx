@@ -4,7 +4,6 @@ import { CAMPAIGN_CATALOG_ID } from "@/components/campaign/campaign-banner";
 import { CampaignTimer } from "@/components/campaign/campaign-timer";
 import { campaignCopy } from "@/components/campaign/copy";
 import { HeroMedia, type HeroScene } from "@/components/home/hero-media";
-import { Reveal } from "@/components/motion/reveal";
 import { ButtonLink } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import type { PublicCampaign } from "@/lib/campaign";
@@ -16,6 +15,9 @@ import { formatPrice } from "@/lib/format";
  * (foto, video y joya comprable) de la portada de siempre, solo en escritorio. En teléfono y tablet va solo el
  * mensaje: tiene que verse completo, con su botón, sin deslizar. Server Component: el reloj vive en
  * `CampaignTimer` (cliente).
+ *
+ * El mensaje va SIN animación de entrada: `Reveal` lo dejaría invisible en el HTML hasta que carguen y corran
+ * los scripts, y esta es la primera pantalla de la tienda (el titular es lo más grande que se pinta).
  */
 export function CampaignHero({
   campaign,
@@ -48,16 +50,16 @@ export function CampaignHero({
 
       <Container className="relative z-10 lg:grid lg:min-h-[calc(100svh-10.25rem)] lg:grid-cols-12 lg:items-center">
         <div className="pt-9 pb-12 sm:pt-12 lg:col-span-6 lg:py-10">
-          <Reveal y={12} delay={0.05}>
+          <div>
             {/* El H1 conserva lo que vende la tienda (posicionamiento); el nombre de la campaña es el titular visual. */}
             <h1 className="eyebrow flex items-center gap-3 text-[0.5625rem] text-cream/70 sm:text-[0.625rem]">
               <Sparkle className="size-2.5 shrink-0 text-gold" />
               {heading}
             </h1>
-          </Reveal>
+          </div>
 
           {/* Afiche: el nombre de la campaña y, a su lado (debajo en pantallas angostas), la rebaja máxima. */}
-          <Reveal y={18} delay={0.12}>
+          <div>
             {/* Tamaños en vw con tope: el afiche ocupa ~48 % del ancho y nunca llega a la ola de la foto (≈57 %). */}
             <div className="mt-4 lg:flex lg:items-end lg:gap-[min(2.4vw,2.25rem)]">
               <p className="shrink-0 font-serif text-[clamp(4.6rem,23vw,7rem)] leading-[0.84] tracking-[-0.03em] lg:text-[clamp(6rem,11.2vw,11.25rem)]">
@@ -76,18 +78,18 @@ export function CampaignHero({
                 </p>
               </div>
             </div>
-          </Reveal>
+          </div>
 
-          <Reveal y={14} delay={0.3}>
+          <div>
             <div className="mt-6 grid gap-x-10 gap-y-5 lg:mt-7 lg:border-t lg:border-cream/15 lg:pt-6 xl:grid-cols-[minmax(0,1fr)_17rem] xl:items-center">
               <p className="max-w-[30rem] text-[0.95rem] leading-relaxed text-cream/80 max-sm:hidden lg:text-[1rem]">
                 {copy.gifts}: una semana completa, {copy.until.toLowerCase()}.
               </p>
               <CampaignTimer endsAt={campaign.endsAt} label="Termina en" className="sm:max-w-[22rem] lg:max-w-[17rem] xl:max-w-none" />
             </div>
-          </Reveal>
+          </div>
 
-          <Reveal y={14} delay={0.52} className="mt-7 flex flex-col gap-3 sm:flex-row">
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row">
             {/* El catálogo completo de la campaña va justo debajo de esta portada. */}
             <ButtonLink href={`#${CAMPAIGN_CATALOG_ID}`} variant="gold" size="lg" className="w-full sm:w-auto">
               Ver todas las ofertas
@@ -102,9 +104,9 @@ export function CampaignHero({
             >
               Sets de regalo
             </ButtonLink>
-          </Reveal>
+          </div>
 
-          <Reveal y={10} delay={0.66}>
+          <div>
             <p className="mt-5 text-[0.8125rem] leading-relaxed text-cream/75 sm:hidden">
               {copy.gifts}, {copy.until.toLowerCase()}.
             </p>
@@ -116,7 +118,7 @@ export function CampaignHero({
                 </li>
               ))}
             </ul>
-          </Reveal>
+          </div>
         </div>
       </Container>
 
