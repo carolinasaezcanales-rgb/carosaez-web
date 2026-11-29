@@ -33,7 +33,8 @@ const sceneProduct = (p: Product) => ({
 export function heroScenes(signature: Product | null, second?: Product | null): HeroScene[] {
   const video = (id: keyof typeof heroVideos) => {
     const keys = heroVideos[id];
-    const base = serverEnv.media.baseUrl;
+    // Los videos se piden directo (sin optimizador): con CDN configurado, salen de él.
+    const base = serverEnv.cdnUrl ? `${serverEnv.cdnUrl}/media` : serverEnv.media.baseUrl;
     return { mp4: mediaUrl(keys.mp4, base), webm: mediaUrl(keys.webm, base), mobile: mediaUrl(keys.mobile, base) };
   };
   if (!signature) return [];

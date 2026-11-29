@@ -10,6 +10,7 @@ function mediaPatterns(): RemotePattern[] {
   const patterns: RemotePattern[] = [
     { protocol: "https", hostname: "carosaez.cl", pathname: "/media/**" },
     { protocol: "https", hostname: "www.carosaez.cl", pathname: "/media/**" },
+    { protocol: "https", hostname: "cdn.carosaez.cl", pathname: "/media/**" },
     { protocol: "https", hostname: "*.cloudfront.net", pathname: "/media/**" },
   ];
   try {
@@ -27,8 +28,16 @@ function mediaPatterns(): RemotePattern[] {
   return patterns;
 }
 
+/**
+ * CDN de la tienda (CloudFront con esta misma app como origen): `CDN_URL=https://cdn.carosaez.cl`.
+ * Con la variable puesta AL CONSTRUIR, el JavaScript, el CSS, las fuentes y las fotos optimizadas se piden al
+ * CDN (nodo en Santiago) en vez de al servidor. Sin ella (local, o para volver atrás) todo sale del propio sitio.
+ */
+const CDN_URL = (process.env.CDN_URL ?? "").trim().replace(/\/+$/, "");
+
 const nextConfig: NextConfig = {
   /* config options here */
+  ...(CDN_URL ? { assetPrefix: CDN_URL } : {}),
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
@@ -39,6 +48,8 @@ const nextConfig: NextConfig = {
     deviceSizes: [640, 828, 1080, 1440, 1920, 2560],
     imageSizes: [64, 128, 256, 384],
     remotePatterns: mediaPatterns(),
+    // El optimizador de fotos responde por el CDN, que guarda cada tamaño en el borde durante un año.
+    ...(CDN_URL ? { path: `${CDN_URL}/_next/image` } : {}),
   },
   turbopack: {
     rules: {
