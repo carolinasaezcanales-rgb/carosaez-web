@@ -109,6 +109,15 @@ type AddressNotFound = Extract<AddressCheckResponse, { status: "not_found" }>;
 /** Consulta de dirección en curso o sin éxito, atada a la dirección que se consultó. */
 type AddressLookup = { key: string; origin: "blur" | "continue"; result: "checking" | AddressNotFound };
 
+/** «Continuar» en el celular (el paso que sigue se ve justo debajo); en pantallas anchas dice a dónde lleva. */
+function ContinueLabel({ to }: { to: string }) {
+  return (
+    <span>
+      Continuar<span className="hidden sm:inline"> {to}</span>
+    </span>
+  );
+}
+
 function StepActions({ children }: { children: ReactNode }) {
   return <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">{children}</div>;
 }
@@ -428,7 +437,8 @@ export function CheckoutForm({
         <CheckoutProgress steps={STEPS.map((entry) => ({ ...entry, status: statusOf(entry.id) }))} onSelect={(id) => goTo(id)} />
         {!payment && <NoPaymentNotice className="mt-7" />}
 
-        <div className="mt-7 grid gap-3.5">
+        {/* Columna con mínimo 0: un texto que no se parte (el botón) no ensancha los pasos más allá de la pantalla. */}
+        <div className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-3.5">
           <CheckoutStep
             id="contacto"
             index={0}
@@ -478,8 +488,8 @@ export function CheckoutForm({
               </span>
             </label>
             <StepActions>
-              <Button type={submitIn("contacto")} size="lg" className="w-full sm:w-auto">
-                Continuar con la entrega
+              <Button type={submitIn("contacto")} size="lg" className="w-full px-6 sm:w-auto sm:px-10">
+                <ContinueLabel to="con la entrega" />
                 <ArrowRight strokeWidth={1.4} />
               </Button>
             </StepActions>
@@ -611,9 +621,9 @@ export function CheckoutForm({
                 type={submitIn("entrega")}
                 size="lg"
                 aria-busy={checkingAddress || undefined}
-                className="w-full sm:w-auto"
+                className="w-full px-6 sm:w-auto sm:px-10"
               >
-                {checkingAddress && activeLookup?.origin === "continue" ? "Verificando tu dirección…" : "Continuar con el envío"}
+                {checkingAddress && activeLookup?.origin === "continue" ? "Verificando dirección…" : <ContinueLabel to="con el envío" />}
                 {!(checkingAddress && activeLookup?.origin === "continue") && <ArrowRight strokeWidth={1.4} />}
               </Button>
             </StepActions>
@@ -645,8 +655,8 @@ export function CheckoutForm({
               </p>
             )}
             <StepActions>
-              <Button type={submitIn("envio")} size="lg" className="w-full sm:w-auto">
-                Continuar al pago
+              <Button type={submitIn("envio")} size="lg" className="w-full px-6 sm:w-auto sm:px-10">
+                <ContinueLabel to="al pago" />
                 <ArrowRight strokeWidth={1.4} />
               </Button>
             </StepActions>
