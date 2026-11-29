@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { Seal } from "@/components/brand/logo";
+import { hasPaymentLogo, PaymentLogo } from "@/components/checkout/payment-logo";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -10,10 +11,13 @@ export function ProcessingOverlay({
   show,
   transfer = false,
   gateway,
+  gatewayId,
 }: {
   show: boolean;
   transfer?: boolean;
   gateway: string;
+  /** Id del medio de pago: si tiene logo, se muestra para que la clienta reconozca a dónde va. */
+  gatewayId?: string;
 }) {
   return (
     <AnimatePresence>
@@ -53,6 +57,7 @@ export function ProcessingOverlay({
                 transition={{ duration: 1.4, ease: "easeInOut", repeat: Infinity }}
               />
             </div>
+            {!transfer && hasPaymentLogo(gatewayId) && <PaymentLogo id={gatewayId} className="mt-8 h-7 sm:h-8" />}
             <p className="eyebrow mt-8 text-[0.5rem] text-taupe/80">No cierres esta ventana · Conexión segura</p>
           </motion.div>
         </motion.div>

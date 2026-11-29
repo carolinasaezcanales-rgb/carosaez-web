@@ -58,3 +58,32 @@ export function verifyRateToken(
   const expected = Buffer.from(sign(payloadOf(rate, ctx, expiresAt)));
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
+
+/* ——————————————————————— Dirección verificada ——————————————————————— */
+
+export const ADDRESS_TTL_MS = 24 * 60 * 60 * 1000;
+
+type AddressToSign = { region: string; comuna: string; address: string };
+
+const addressPayload = (a: AddressToSign, expiresAt: number) =>
+  ["addr1", a.region, normalizeName(a.comuna), normalizeName(a.address), expiresAt].join("|");
+
+/**
+ * Comprobante de que ESTA dirección (región, comuna, calle y número) se encontró en el mapa del transportista.
+ * Viaja con el pedido para dejar anotado si la dirección quedó verificada; no decide precios ni bloquea la compra.
+ */
+export function signAddress(address: AddressToSign, now = Date.now()): string {
+  const expiresAt = now + ADDRESS_TTL_MS;
+  return `${expiresAt}.${sign(addressPayload(address, expiresAt))}`;
+}
+
+export function verifyAddressToken(token: string | undefined, address: AddressToSign, now = Date.now()): boolean {
+  if (!token || token.length > 400) return false;
+  const dot = token.indexOf(".");
+  if (dot < 1) return false;
+  const expiresAt = Number(token.slice(0, dot));
+  if (!Number.isSafeInteger(expiresAt) || expiresAt < now) return false;
+  const given = Buffer.from(token.slice(dot + 1));
+  const expected = Buffer.from(sign(addressPayload(address, expiresAt)));
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}

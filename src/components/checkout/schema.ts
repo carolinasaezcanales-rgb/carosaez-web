@@ -38,6 +38,8 @@ export const checkoutSchema = z.object({
   address: required("Ingresa tu calle y número.", 120),
   apartment: text(60),
   notes: text(240),
+  /** Comprobante firmado de que la dirección se encontró en el mapa del transportista (`/api/envio/direccion`). Opcional. */
+  addressToken: z.string().max(400).optional(),
   // Método fijo de respaldo (id) o tarifa de transportista firmada por el servidor.
   shipping: z.union([z.enum(shippingMethodIds), shippingRateSchema], { error: "Elige cómo quieres recibir tu pedido." }),
   payment: z.enum(paymentMethodIds, { error: "Elige un medio de pago." }),
@@ -67,11 +69,11 @@ export const fieldOrder: CheckoutField[] = [
   "phone",
   "firstName",
   "lastName",
-  "rut",
   "region",
   "comuna",
   "address",
   "apartment",
+  "rut",
   "notes",
   "giftMessage",
   "shipping",

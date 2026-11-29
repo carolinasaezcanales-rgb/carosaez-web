@@ -1,13 +1,17 @@
 "use client";
 
-import { CreditCard, Landmark, Lock, ShieldCheck, Wallet } from "lucide-react";
+import { ArrowRight, BadgeCheck, Landmark, Lock, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { GiftMessage } from "@/components/cart/gift-message";
 import { AccountStep, SavedAddressPicker } from "@/components/checkout/account-step";
-import { CheckoutSection } from "@/components/checkout/checkout-section";
+import { addressKey, verifyAddress, type AddressCheckResponse, type AddressSuggestion } from "@/components/checkout/address-check";
+import { AddressNotice, AddressStatus } from "@/components/checkout/address-notice";
+import { CheckoutProgress, type StepStatus } from "@/components/checkout/checkout-progress";
+import { CheckoutStep } from "@/components/checkout/checkout-step";
 import { useOfferedPayments } from "@/components/catalog-provider";
+import { hasPaymentLogo, PaymentLogo } from "@/components/checkout/payment-logo";
 import type { OrderQuote } from "@/components/checkout/pricing";
 import { ProcessingOverlay } from "@/components/checkout/processing-overlay";
 import { RadioCard } from "@/components/checkout/radio-card";
@@ -23,23 +27,41 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { placeOrder } from "@/lib/actions/checkout";
-import { formatMobile, formatRut, getRegion, isValidMobile, isValidRut, regions } from "@/lib/chile";
+import { formatMobile, formatRut, getRegion, regions } from "@/lib/chile";
 import { formatPrice } from "@/lib/format";
-import { whatsappLink } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { useCart } from "@/stores/cart";
 import { useCheckout, type CheckoutDraft } from "@/stores/checkout";
 
+/** Los pasos del checkout, en orden. Cada campo pertenece a uno: ahí se lleva a la clienta si tiene un error. */
+const STEPS = [
+  { id: "contacto", label: "Contacto" },
+  { id: "entrega", label: "Entrega" },
+  { id: "envio", label: "Envío" },
+  { id: "pago", label: "Pago" },
+] as const;
+
+type StepId = (typeof STEPS)[number]["id"];
+
+const stepFields: Record<StepId, readonly CheckoutField[]> = {
+  contacto: ["email", "phone"],
+  entrega: ["firstName", "lastName", "region", "comuna", "address", "apartment", "rut", "notes", "giftMessage"],
+  envio: ["shipping"],
+  pago: ["payment", "discountCode", "items"],
+};
+
+const stepIndex = (id: StepId) => STEPS.findIndex((step) => step.id === id);
+const stepOf = (field: CheckoutField): StepId => STEPS.find((step) => stepFields[step.id].includes(field))?.id ?? "pago";
+
+/** Medios de pago sin logo propio. */
 const paymentIcons: Record<string, ReactNode> = {
-  webpay: <CreditCard strokeWidth={1.2} />,
-  mercadopago: <Wallet strokeWidth={1.2} />,
   transferencia: <Landmark strokeWidth={1.2} />,
 };
 
 /** Dónde se ingresa la tarjeta, por medio de pago. */
 const gatewaySite: Record<string, string> = { webpay: "Transbank", mercadopago: "Mercado Pago" };
 
-const noPaymentMessage = "Por ahora no podemos recibir pagos en línea. Escríbenos por WhatsApp y coordinamos tu compra.";
+const noPaymentMessage = "Por ahora no podemos recibir pagos en línea. Tu bolsa queda guardada: escríbenos y te avisamos apenas vuelva.";
 
 /** Aviso cuando el servidor no ofrece ningún medio de pago: se dice de entrada, no al final del formulario. */
 function NoPaymentNotice({ className }: { className?: string }) {
@@ -49,30 +71,46 @@ function NoPaymentNotice({ className }: { className?: string }) {
       className={cn("rounded-[3px] border border-[#b5654f]/30 bg-[#b5654f]/[0.06] px-5 py-4 text-[0.8125rem] leading-relaxed text-[#a2533f]", className)}
     >
       <p>Por ahora no podemos recibir pagos en línea. Tu bolsa queda guardada.</p>
-      <a
-        href={whatsappLink("Hola Caro Sáez, quiero hacer una compra y el pago en línea no está disponible")}
-        target="_blank"
-        rel="noreferrer"
-        className="mt-1 inline-block underline decoration-[#b5654f]/50 underline-offset-4 hover:text-ink"
-      >
-        Escríbenos por WhatsApp y coordinamos tu compra
-      </a>
+      <Link href="/contacto" className="mt-1 inline-block underline decoration-[#b5654f]/50 underline-offset-4 hover:text-ink">
+        Escríbenos y te avisamos apenas vuelva
+      </Link>
     </div>
   );
 }
 
 const fieldId = (field: CheckoutField) => `checkout-${field}`;
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const ADDRESS_NOTICE_ID = "checkout-address-aviso";
 
-function focusField(field: CheckoutField | undefined) {
-  if (!field) return;
-  const element =
-    document.getElementById(fieldId(field)) ??
-    document.querySelector<HTMLInputElement>(`input[name="${field}"]:checked:not(:disabled)`) ??
-    document.querySelector<HTMLInputElement>(`input[name="${field}"]:not(:disabled)`);
+function focusElement(element: HTMLElement | null) {
   if (!element) return;
   element.focus({ preventScroll: true });
   element.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function focusField(field: CheckoutField | undefined) {
+  if (!field) return;
+  focusElement(
+    document.getElementById(fieldId(field)) ??
+      document.querySelector<HTMLInputElement>(`input[name="${field}"]:checked:not(:disabled)`) ??
+      document.querySelector<HTMLInputElement>(`input[name="${field}"]:not(:disabled)`),
+  );
+}
+
+/** Lleva la vista al encabezado del paso que se acaba de abrir (y el foco, para lectores de pantalla). */
+function revealStep(id: StepId) {
+  document.getElementById(`paso-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById(`paso-${id}-titulo`)?.focus({ preventScroll: true });
+}
+
+/** Lo máximo que «Continuar» espera a la revisión de la dirección; pasado eso se sigue y la revisión termina sola. */
+const ADDRESS_WAIT_MS = 3000;
+
+type AddressNotFound = Extract<AddressCheckResponse, { status: "not_found" }>;
+/** Consulta de dirección en curso o sin éxito, atada a la dirección que se consultó. */
+type AddressLookup = { key: string; origin: "blur" | "continue"; result: "checking" | AddressNotFound };
+
+function StepActions({ children }: { children: ReactNode }) {
+  return <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">{children}</div>;
 }
 
 export function CheckoutForm({
@@ -94,9 +132,10 @@ export function CheckoutForm({
   const giftMessage = useCart((state) => state.giftMessage);
 
   const [touched, setTouched] = useState<Partial<Record<CheckoutField, boolean>>>({});
-  const [submitted, setSubmitted] = useState(false);
+  const [attempted, setAttempted] = useState<Partial<Record<StepId, boolean>>>({});
   const [formMessage, setFormMessage] = useState<string | null>(null);
   const [redirecting, setRedirecting] = useState(false);
+  const [lookup, setLookup] = useState<AddressLookup | null>(null);
   const [pending, startTransition] = useTransition();
 
   // Medios de pago que el servidor ofrece hoy (según sus credenciales). Si el borrador trae uno que no se ofrece
@@ -105,22 +144,71 @@ export function CheckoutForm({
   const payment = offeredPayments.find((method) => method.id === draft.payment) ?? offeredPayments[0];
   const paymentId = payment?.id;
 
+  // La revisión de la dirección vale solo para la dirección exacta que se revisó.
+  const { shippingRate, addressCheck: savedCheck, ...draftFields } = draft;
+  const currentAddress = addressKey(draft);
+  const addressCheck = currentAddress && savedCheck?.key === currentAddress ? savedCheck : null;
+  const activeLookup = lookup && lookup.key === currentAddress ? lookup : null;
+  const checkingAddress = activeLookup?.result === "checking";
+  const addressNotFound = activeLookup && activeLookup.result !== "checking" ? activeLookup.result : null;
+
   // El envío viaja como tarifa firmada por el servidor (verifyRate); el id fijo es solo el respaldo.
-  const { shippingRate, ...draftFields } = draft;
   const payload: CheckoutInput = {
     ...draftFields,
     payment: paymentId ?? draftFields.payment,
     shipping: (shippingRate ?? draftFields.shipping) as CheckoutInput["shipping"],
+    addressToken: addressCheck?.status === "verified" ? addressCheck.token : undefined,
     giftMessage,
     items: items.map(({ slug, option, quantity }) => ({ slug, option, quantity })),
   };
   const validation = validateCheckout(payload);
 
+  const firstError = (id: StepId) => stepFields[id].find((field) => validation.errors[field] || serverErrors[field]);
+  const valid: Record<StepId, boolean> = {
+    contacto: !firstError("contacto"),
+    entrega: !firstError("entrega") && Boolean(addressCheck),
+    envio: !firstError("envio") && Boolean(quote.shipping?.available),
+    pago: Boolean(payment) && !firstError("pago"),
+  };
+
+  // Se abre en el primer paso que falta: quien vuelve con sus datos ya escritos llega directo al pago.
+  const [step, setStep] = useState<StepId>(() => STEPS.find((entry) => !valid[entry.id])?.id ?? "pago");
+  const [reached, setReached] = useState(() => stepIndex(step));
+  const pendingFocus = useRef<CheckoutField | undefined>(undefined);
+  const shownStep = useRef(step);
+
+  const statusOf = (id: StepId): StepStatus => {
+    if (id === step) return "active";
+    if (stepIndex(id) > reached) return "upcoming";
+    return valid[id] ? "done" : "review";
+  };
+
+  /** Abre un paso; `focus` lleva además a un campo de ese paso (un error que corregir). */
+  const goTo = (id: StepId, focus?: CheckoutField) => {
+    if (id === step) {
+      if (focus) focusField(focus);
+      return;
+    }
+    pendingFocus.current = focus;
+    setStep(id);
+    setReached((current) => Math.max(current, stepIndex(id)));
+  };
+
+  // Al cambiar de paso, la vista va al paso abierto (o al campo que hay que corregir).
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    const focus = pendingFocus.current;
+    pendingFocus.current = undefined;
+    if (focus) focusField(focus);
+    else revealStep(step);
+  }, [step]);
+
   const errorFor = (field: CheckoutField) => {
     if (serverErrors[field]) return serverErrors[field];
     const value = payload[field];
     const filled = typeof value === "string" ? value.trim() !== "" : true;
-    return submitted || (touched[field] && filled) ? validation.errors[field] : undefined;
+    return attempted[stepOf(field)] || (touched[field] && filled) ? validation.errors[field] : undefined;
   };
 
   const set = (patch: Partial<CheckoutDraft>) => {
@@ -136,7 +224,7 @@ export function CheckoutForm({
   const touch = (field: CheckoutField) => setTouched((current) => ({ ...current, [field]: true }));
 
   /** Props comunes para inputs de texto enlazados al borrador. */
-  const bind = (field: Exclude<keyof CheckoutDraft, "newsletter" | "shipping" | "shippingRate" | "payment" | "discountInfo">) => {
+  const bind = (field: Exclude<keyof CheckoutDraft, "newsletter" | "shipping" | "shippingRate" | "payment" | "discountInfo" | "addressCheck">) => {
     const error = errorFor(field);
     return {
       id: fieldId(field),
@@ -167,18 +255,91 @@ export function CheckoutForm({
     return () => window.removeEventListener("pageshow", restore);
   }, []);
 
-  const complete = {
-    contact: emailPattern.test(draft.email.trim()) && isValidMobile(draft.phone),
-    delivery:
-      Boolean(draft.firstName.trim() && draft.lastName.trim() && region && draft.comuna && draft.address.trim()) &&
-      (draft.rut.trim() === "" || isValidRut(draft.rut)),
-    shipping: Boolean(quote.shipping?.available),
-    payment: Boolean(payment),
+  /**
+   * Busca la dirección en el mapa del transportista. `continue` = la clienta pidió seguir: si la dirección existe (o no
+   * se pudo revisar) pasa al envío; `blur` = revisión silenciosa al salir del campo, solo deja el resultado a la vista.
+   */
+  const checkAddress = async (origin: AddressLookup["origin"]) => {
+    const key = currentAddress;
+    if (!key) return;
+    setLookup({ key, origin, result: "checking" });
+    const request = verifyAddress({ region: draft.region, comuna: draft.comuna, address: draft.address });
+    const sameAddress = () => addressKey(useCheckout.getState().draft) === key;
+    // Al continuar no se hace esperar: si el mapa tarda, se sigue con la dirección sin revisar y, si después
+    // responde que existe, queda anotada como verificada.
+    const result =
+      origin === "continue"
+        ? await Promise.race([request, new Promise<null>((resolve) => window.setTimeout(() => resolve(null), ADDRESS_WAIT_MS))])
+        : await request;
+    if (result === null) {
+      if (!sameAddress()) return;
+      updateDraft({ addressCheck: { key, status: "unchecked" } });
+      setLookup(null);
+      goTo("envio");
+      void request.then((late) => {
+        if (late.status === "verified" && sameAddress()) updateDraft({ addressCheck: { key, status: "verified", token: late.token } });
+      });
+      return;
+    }
+    // ¿Sigue siendo la misma dirección? Pudo cambiarla mientras se consultaba.
+    if (!sameAddress()) {
+      setLookup((current) => (current?.key === key ? null : current));
+      return;
+    }
+    if (result.status === "not_found") {
+      setLookup({ key, origin, result });
+      if (origin === "continue") window.setTimeout(() => focusElement(document.getElementById(ADDRESS_NOTICE_ID)), 50);
+      return;
+    }
+    updateDraft({ addressCheck: result.status === "verified" ? { key, status: "verified", token: result.token } : { key, status: "unchecked" } });
+    setLookup(null);
+    if (origin === "continue") goTo("envio");
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setSubmitted(true);
+  const pickSuggestion = (suggestion: AddressSuggestion) => {
+    const key = addressKey({ region: draft.region, comuna: draft.comuna, address: suggestion.address });
+    set({ address: suggestion.address, addressCheck: { key, status: "verified", token: suggestion.token } });
+    setLookup(null);
+  };
+
+  const confirmAddress = () => {
+    const advance = activeLookup?.origin === "continue" && !firstError("entrega");
+    updateDraft({ addressCheck: { key: currentAddress, status: "confirmed" } });
+    setLookup(null);
+    if (advance) goTo("envio");
+  };
+
+  /** Paso que sigue: el siguiente la primera vez; al corregir un paso anterior, el primero que falte (o el pago). */
+  const nextAfter = (id: StepId): StepId => {
+    const from = stepIndex(id) + 1;
+    return STEPS.slice(from).find((entry, offset) => from + offset > reached || !valid[entry.id])?.id ?? "pago";
+  };
+
+  const continueFrom = (id: StepId) => {
+    setFormMessage(null);
+    setAttempted((current) => ({ ...current, [id]: true }));
+    const invalid = firstError(id);
+    if (invalid) {
+      focusField(invalid);
+      return;
+    }
+    if (id === "entrega" && !addressCheck) {
+      // Ya se le avisó que no la encontramos: que elija una sugerencia o confirme la suya.
+      if (addressNotFound) {
+        setLookup((current) => (current ? { ...current, origin: "continue" } : current));
+        focusElement(document.getElementById(ADDRESS_NOTICE_ID));
+      } else void checkAddress("continue");
+      return;
+    }
+    if (id === "envio" && !quote.shipping?.available) {
+      focusField("shipping");
+      return;
+    }
+    goTo(nextAfter(id));
+  };
+
+  const pay = () => {
+    setAttempted({ contacto: true, entrega: true, envio: true, pago: true });
     setFormMessage(null);
     if (!payment) {
       setFormMessage(noPaymentMessage);
@@ -190,7 +351,12 @@ export function CheckoutForm({
         validation.errors.items ??
           `Revisa ${count === 1 ? "el campo marcado" : `los ${count} campos marcados`} para continuar.`,
       );
-      focusField(fieldOrder.find((field) => validation.errors[field]));
+      const field = fieldOrder.find((candidate) => validation.errors[candidate]);
+      if (field) goTo(stepOf(field), field);
+      return;
+    }
+    if (!addressCheck) {
+      goTo("entrega", "address");
       return;
     }
 
@@ -207,230 +373,362 @@ export function CheckoutForm({
       }
       onServerErrors(result.errors);
       setFormMessage(result.message);
-      focusField(fieldOrder.find((field) => result.errors[field]));
+      const field = fieldOrder.find((candidate) => result.errors[candidate]);
+      if (field) goTo(stepOf(field), field);
     });
+  };
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (step === "pago") pay();
+    else continueFrom(step);
+  };
+
+  // Solo el botón del paso abierto envía el formulario: así «Enter» en un campo equivale a «Continuar».
+  const submitIn = (id: StepId) => (step === id ? "submit" : "button");
+  const dot = <span className="px-1.5 text-taupe/45">·</span>;
+
+  const summaries: Record<StepId, ReactNode> = {
+    contacto: (
+      <>
+        <span className="break-all">{draft.email.trim()}</span>
+        {dot}
+        <span className="whitespace-nowrap tabular-nums">+56 9 {draft.phone}</span>
+      </>
+    ),
+    entrega: (
+      <>
+        {draft.firstName.trim()} {draft.lastName.trim()}
+        {dot}
+        {draft.address.trim()}
+        {draft.apartment.trim() ? `, ${draft.apartment.trim()}` : ""}, {draft.comuna}
+        {addressCheck?.status === "verified" && (
+          <span className="mt-0.5 flex items-center gap-1 text-[0.75rem] text-[#4f7a56]">
+            <BadgeCheck className="size-3.5" strokeWidth={1.5} />
+            Dirección verificada
+          </span>
+        )}
+      </>
+    ),
+    envio: quote.shipping && (
+      <>
+        {quote.shipping.name}
+        {dot}
+        <span className={cn("tabular-nums", quote.shipping.price === 0 && "text-bronze")}>
+          {quote.shipping.price === 0 ? "Gratis" : formatPrice(quote.shipping.price)}
+        </span>
+      </>
+    ),
+    pago: payment?.name,
   };
 
   return (
     <>
       <form onSubmit={handleSubmit} noValidate aria-label="Datos de compra">
-        {!payment && <NoPaymentNotice className="mb-10" />}
-        <CheckoutSection id="contacto" step={1} title="Contacto" complete={complete.contact}
-          description="Te enviaremos la confirmación y el seguimiento de tu pedido.">
-          <AccountStep />
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="Correo electrónico" htmlFor={fieldId("email")} error={errorFor("email")} className="sm:col-span-2">
-              <Input {...bind("email")} type="email" autoComplete="email" inputMode="email" placeholder="tu@correo.cl" />
-            </Field>
-            <Field label="Celular" htmlFor={fieldId("phone")} error={errorFor("phone")} hint="Para coordinar la entrega." className="sm:col-span-2">
-              <div className="relative">
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute inset-y-0 left-4 flex items-center gap-3 text-[0.875rem] text-taupe"
-                >
-                  +56 9<span className="h-4 w-px bg-line" />
-                </span>
-                <Input
-                  {...bind("phone")}
-                  onChange={(event) => set({ phone: formatMobile(event.target.value) })}
-                  type="tel"
-                  autoComplete="tel"
-                  inputMode="numeric"
-                  placeholder="1234 5678"
-                  aria-label="Celular, 8 dígitos después de +56 9"
-                  className="pl-[4.6rem] tabular-nums"
-                />
-              </div>
-            </Field>
-          </div>
-          <label className="mt-5 flex cursor-pointer items-start gap-3 text-[0.8125rem] text-ink/85">
-            <input
-              type="checkbox"
-              name="newsletter"
-              checked={draft.newsletter}
-              onChange={(event) => set({ newsletter: event.target.checked })}
-              className="mt-0.5 size-4 shrink-0 cursor-pointer accent-bronze"
-            />
-            <span>
-              Quiero recibir lanzamientos y novedades de Caro Sáez.
-              <span className="block text-[0.6875rem] text-taupe">Sin spam. Puedes darte de baja cuando quieras.</span>
-            </span>
-          </label>
-        </CheckoutSection>
+        <CheckoutProgress steps={STEPS.map((entry) => ({ ...entry, status: statusOf(entry.id) }))} onSelect={(id) => goTo(id)} />
+        {!payment && <NoPaymentNotice className="mt-7" />}
 
-        <CheckoutSection id="entrega" step={2} title="Entrega" complete={complete.delivery}
-          description="¿Dónde quieres recibir tus joyas?">
-          <SavedAddressPicker />
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="Nombre" htmlFor={fieldId("firstName")} error={errorFor("firstName")}>
-              <Input {...bind("firstName")} autoComplete="given-name" />
-            </Field>
-            <Field label="Apellido" htmlFor={fieldId("lastName")} error={errorFor("lastName")}>
-              <Input {...bind("lastName")} autoComplete="family-name" />
-            </Field>
-            <Field
-              label="RUT (opcional)"
-              htmlFor={fieldId("rut")}
-              error={errorFor("rut")}
-              hint="Para emitir tu boleta a tu nombre."
-              className="sm:col-span-2"
-            >
-              <Input
-                {...bind("rut")}
-                onBlur={() => {
-                  touch("rut");
-                  if (draft.rut.trim()) set({ rut: formatRut(draft.rut) });
-                }}
-                placeholder="12.345.678-5"
-                inputMode="text"
-                autoComplete="off"
-                maxLength={14}
-                className="tabular-nums"
-              />
-            </Field>
-            <Field label="Región" htmlFor={fieldId("region")} error={errorFor("region")}>
-              <Select
-                {...bind("region")}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  set({ region: next, comuna: "", shippingRate: null });
-                }}
-                autoComplete="address-level1"
-              >
-                <option value="" disabled>
-                  Elige tu región
-                </option>
-                {regions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Comuna" htmlFor={fieldId("comuna")} error={errorFor("comuna")}>
-              <Select
-                {...bind("comuna")}
-                onChange={(event) => set({ comuna: event.target.value, shippingRate: null })}
-                disabled={!region}
-                autoComplete="address-level2"
-              >
-                <option value="" disabled>
-                  {region ? "Elige tu comuna" : "Primero elige la región"}
-                </option>
-                {region?.comunas.map((comuna) => (
-                  <option key={comuna} value={comuna}>
-                    {comuna}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Calle y número" htmlFor={fieldId("address")} error={errorFor("address")} className="sm:col-span-2">
-              <Input {...bind("address")} autoComplete="address-line1" placeholder="Av. Providencia 1234" />
-            </Field>
-            <Field label="Depto., casa u oficina (opcional)" htmlFor={fieldId("apartment")} error={errorFor("apartment")} className="sm:col-span-2">
-              <Input {...bind("apartment")} autoComplete="address-line2" placeholder="Depto. 52" />
-            </Field>
-            <Field label="Indicaciones para la entrega (opcional)" htmlFor={fieldId("notes")} error={errorFor("notes")} className="sm:col-span-2">
-              <Textarea
-                {...bind("notes")}
-                rows={2}
-                maxLength={240}
-                placeholder="Ej.: dejar en conserjería"
-                className="min-h-20 resize-none"
-              />
-            </Field>
-          </div>
-          <GiftMessage tone="card" className="mt-6" />
-        </CheckoutSection>
-
-        <CheckoutSection id="envio" step={3} title="Envío" complete={complete.shipping}
-          description={draft.comuna ? `Opciones para ${draft.comuna}` : "Elige tu región y comuna para ver precios y plazos."}>
-          <ShippingOptions
-            region={draft.region}
-            comuna={draft.comuna}
-            items={items}
-            rate={draft.shippingRate}
-            legacySelected={draft.shippingRate === null && draft.shipping === "estandar"}
-            onSelectRate={(rate) => set({ shippingRate: rate, shipping: "" })}
-            onSelectLegacy={() => set({ shippingRate: null, shipping: "estandar" })}
-            error={errorFor("shipping")}
-            errorId={`${fieldId("shipping")}-error`}
-          />
-          {errorFor("shipping") && (
-            <p id={`${fieldId("shipping")}-error`} role="alert" className="mt-3 text-[0.75rem] text-[#a2533f]">
-              {errorFor("shipping")}
-            </p>
-          )}
-        </CheckoutSection>
-
-        <CheckoutSection id="pago" step={4} title="Pago" complete={complete.payment}
-          description={payment ? "Todas las transacciones son seguras y cifradas." : "Por ahora no hay medios de pago en línea disponibles."}>
-          {payment ? (
-            <>
-              <fieldset>
-                <legend className="sr-only">Medio de pago</legend>
-                <div className="grid gap-3">
-                  {offeredPayments.map((method) => (
-                    <RadioCard
-                      key={method.id}
-                      name="payment"
-                      value={method.id}
-                      checked={paymentId === method.id}
-                      onChange={(value) => set({ payment: value as CheckoutDraft["payment"] })}
-                      title={method.name}
-                      description={method.description}
-                      icon={paymentIcons[method.id]}
-                    />
-                  ))}
-                </div>
-              </fieldset>
-              <div className="mt-5 flex gap-3.5 rounded-[3px] bg-sand/70 px-5 py-4 text-[0.75rem] leading-relaxed text-taupe">
-                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-bronze" strokeWidth={1.25} />
-                <p>
-                  {isTransfer
-                    ? "Al confirmar te enviaremos los datos para transferir. Preparamos tu pedido apenas recibamos el pago."
-                    : `Al confirmar te redirigiremos a ${payment.name} para pagar de forma segura.`}{" "}
-                  <span className="text-ink">
-                    {isTransfer
-                      ? "Tu pedido queda reservado mientras recibimos el depósito."
-                      : `Pagas en el sitio seguro de ${gatewaySite[payment.id] ?? payment.name}; nosotros nunca vemos los datos de tu tarjeta.`}
+        <div className="mt-7 grid gap-3.5">
+          <CheckoutStep
+            id="contacto"
+            index={0}
+            title="Contacto"
+            description="Te enviaremos la confirmación y el seguimiento de tu pedido."
+            status={statusOf("contacto")}
+            summary={summaries.contacto}
+            onEdit={() => goTo("contacto")}
+          >
+            <AccountStep />
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Correo electrónico" htmlFor={fieldId("email")} error={errorFor("email")}>
+                <Input {...bind("email")} type="email" autoComplete="email" inputMode="email" placeholder="tu@correo.cl" />
+              </Field>
+              <Field label="Celular" htmlFor={fieldId("phone")} error={errorFor("phone")} hint="Para coordinar la entrega.">
+                <div className="relative">
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute inset-y-0 left-4 flex items-center gap-3 text-[0.875rem] text-taupe"
+                  >
+                    +56 9<span className="h-4 w-px bg-line" />
                   </span>
-                </p>
-              </div>
-            </>
-          ) : (
-            <NoPaymentNotice />
-          )}
-        </CheckoutSection>
+                  <Input
+                    {...bind("phone")}
+                    onChange={(event) => set({ phone: formatMobile(event.target.value) })}
+                    type="tel"
+                    autoComplete="tel"
+                    inputMode="numeric"
+                    placeholder="1234 5678"
+                    aria-label="Celular, 8 dígitos después de +56 9"
+                    className="pl-[4.6rem] tabular-nums"
+                  />
+                </div>
+              </Field>
+            </div>
+            <label className="mt-5 flex cursor-pointer items-start gap-3 text-[0.8125rem] text-ink/85">
+              <input
+                type="checkbox"
+                name="newsletter"
+                checked={draft.newsletter}
+                onChange={(event) => set({ newsletter: event.target.checked })}
+                className="mt-0.5 size-4 shrink-0 cursor-pointer accent-bronze"
+              />
+              <span>
+                Quiero recibir lanzamientos y novedades de Caro Sáez.
+                <span className="block text-[0.6875rem] text-taupe">Sin spam. Puedes darte de baja cuando quieras.</span>
+              </span>
+            </label>
+            <StepActions>
+              <Button type={submitIn("contacto")} size="lg" className="w-full sm:w-auto">
+                Continuar con la entrega
+                <ArrowRight strokeWidth={1.4} />
+              </Button>
+            </StepActions>
+          </CheckoutStep>
 
-        <div className="border-t border-line pt-9">
-          {formMessage && (
-            <p
-              role="alert"
-              className="mb-5 rounded-[3px] border border-[#b5654f]/30 bg-[#b5654f]/[0.06] px-4 py-3 text-[0.8125rem] text-[#a2533f]"
-            >
-              {formMessage}
-            </p>
-          )}
-          <Button type="submit" size="lg" disabled={pending || !payment} className={cn("w-full", (pending || !payment) && "opacity-70")}>
-            <Lock strokeWidth={1.3} />
-            {!payment ? "Pago no disponible por ahora" : pending ? "Procesando…" : `${isTransfer ? "Confirmar pedido" : "Pagar"} · ${formatPrice(quote.total)}`}
-          </Button>
-          <p className="mt-4 text-center text-[0.6875rem] leading-relaxed text-taupe">
-            Al confirmar aceptas nuestros{" "}
-            <Link href="/terminos" className="underline decoration-beige underline-offset-4 hover:text-ink">
-              Términos y condiciones
-            </Link>{" "}
-            y la{" "}
-            <Link href="/privacidad" className="underline decoration-beige underline-offset-4 hover:text-ink">
-              Política de privacidad
-            </Link>
-            .
-          </p>
+          <CheckoutStep
+            id="entrega"
+            index={1}
+            title="Entrega"
+            description="¿Dónde quieres recibir tus joyas?"
+            status={statusOf("entrega")}
+            summary={summaries.entrega}
+            onEdit={() => goTo("entrega")}
+          >
+            <SavedAddressPicker />
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Nombre" htmlFor={fieldId("firstName")} error={errorFor("firstName")}>
+                <Input {...bind("firstName")} autoComplete="given-name" />
+              </Field>
+              <Field label="Apellido" htmlFor={fieldId("lastName")} error={errorFor("lastName")}>
+                <Input {...bind("lastName")} autoComplete="family-name" />
+              </Field>
+              <Field label="Región" htmlFor={fieldId("region")} error={errorFor("region")}>
+                <Select
+                  {...bind("region")}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    set({ region: next, comuna: "", shippingRate: null });
+                  }}
+                  autoComplete="address-level1"
+                >
+                  <option value="" disabled>
+                    Elige tu región
+                  </option>
+                  {regions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Comuna" htmlFor={fieldId("comuna")} error={errorFor("comuna")}>
+                <Select
+                  {...bind("comuna")}
+                  onChange={(event) => set({ comuna: event.target.value, shippingRate: null })}
+                  disabled={!region}
+                  autoComplete="address-level2"
+                >
+                  <option value="" disabled>
+                    {region ? "Elige tu comuna" : "Primero elige la región"}
+                  </option>
+                  {region?.comunas.map((comuna) => (
+                    <option key={comuna} value={comuna}>
+                      {comuna}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <div className="sm:col-span-2">
+                <Field
+                  label="Calle y número"
+                  htmlFor={fieldId("address")}
+                  error={errorFor("address")}
+                  hint={addressCheck || checkingAddress || addressNotFound ? undefined : "La buscamos en el mapa del transportista para que llegue sin demoras."}
+                >
+                  <Input
+                    {...bind("address")}
+                    onBlur={() => {
+                      touch("address");
+                      if (currentAddress && !validation.errors.address && !addressCheck && !activeLookup) void checkAddress("blur");
+                    }}
+                    autoComplete="address-line1"
+                    placeholder="Av. Providencia 1234"
+                  />
+                </Field>
+                {!errorFor("address") && checkingAddress && <AddressStatus status="checking" />}
+                {!errorFor("address") && !activeLookup && addressCheck && addressCheck.status !== "unchecked" && (
+                  <AddressStatus status={addressCheck.status} />
+                )}
+                {addressNotFound && (
+                  <div className="mt-3">
+                    <AddressNotice
+                      id={ADDRESS_NOTICE_ID}
+                      result={addressNotFound}
+                      address={draft.address}
+                      comuna={draft.comuna}
+                      confirmLabel={activeLookup?.origin === "continue" ? "Mi dirección está bien escrita, continuar" : "Mi dirección está bien escrita"}
+                      onPick={pickSuggestion}
+                      onConfirm={confirmAddress}
+                    />
+                  </div>
+                )}
+              </div>
+              <Field label="Depto., casa u oficina (opcional)" htmlFor={fieldId("apartment")} error={errorFor("apartment")}>
+                <Input {...bind("apartment")} autoComplete="address-line2" placeholder="Depto. 52" />
+              </Field>
+              <Field
+                label="RUT (opcional)"
+                htmlFor={fieldId("rut")}
+                error={errorFor("rut")}
+                hint="Para emitir tu boleta a tu nombre."
+              >
+                <Input
+                  {...bind("rut")}
+                  onBlur={() => {
+                    touch("rut");
+                    if (draft.rut.trim()) set({ rut: formatRut(draft.rut) });
+                  }}
+                  placeholder="12.345.678-5"
+                  inputMode="text"
+                  autoComplete="off"
+                  maxLength={14}
+                  className="tabular-nums"
+                />
+              </Field>
+              <Field label="Indicaciones para la entrega (opcional)" htmlFor={fieldId("notes")} error={errorFor("notes")} className="sm:col-span-2">
+                <Textarea
+                  {...bind("notes")}
+                  rows={2}
+                  maxLength={240}
+                  placeholder="Ej.: dejar en conserjería"
+                  className="min-h-20 resize-none"
+                />
+              </Field>
+            </div>
+            <GiftMessage tone="card" className="mt-6" />
+            <StepActions>
+              <Button
+                type={submitIn("entrega")}
+                size="lg"
+                aria-busy={checkingAddress || undefined}
+                className="w-full sm:w-auto"
+              >
+                {checkingAddress && activeLookup?.origin === "continue" ? "Verificando tu dirección…" : "Continuar con el envío"}
+                {!(checkingAddress && activeLookup?.origin === "continue") && <ArrowRight strokeWidth={1.4} />}
+              </Button>
+            </StepActions>
+          </CheckoutStep>
+
+          <CheckoutStep
+            id="envio"
+            index={2}
+            title="Envío"
+            description={draft.comuna ? `Opciones para ${draft.comuna}` : "Elige tu región y comuna para ver precios y plazos."}
+            status={statusOf("envio")}
+            summary={summaries.envio}
+            onEdit={() => goTo("envio")}
+          >
+            <ShippingOptions
+              region={draft.region}
+              comuna={draft.comuna}
+              items={items}
+              rate={draft.shippingRate}
+              legacySelected={draft.shippingRate === null && draft.shipping === "estandar"}
+              onSelectRate={(rate) => set({ shippingRate: rate, shipping: "" })}
+              onSelectLegacy={() => set({ shippingRate: null, shipping: "estandar" })}
+              error={errorFor("shipping")}
+              errorId={`${fieldId("shipping")}-error`}
+            />
+            {errorFor("shipping") && (
+              <p id={`${fieldId("shipping")}-error`} role="alert" className="mt-3 text-[0.75rem] text-[#a2533f]">
+                {errorFor("shipping")}
+              </p>
+            )}
+            <StepActions>
+              <Button type={submitIn("envio")} size="lg" className="w-full sm:w-auto">
+                Continuar al pago
+                <ArrowRight strokeWidth={1.4} />
+              </Button>
+            </StepActions>
+          </CheckoutStep>
+
+          <CheckoutStep
+            id="pago"
+            index={3}
+            title="Pago"
+            description={payment ? "Elige cómo quieres pagar. Todas las transacciones son seguras y cifradas." : "Por ahora no hay medios de pago en línea disponibles."}
+            status={statusOf("pago")}
+            summary={summaries.pago}
+            onEdit={() => goTo("pago")}
+          >
+            {payment ? (
+              <>
+                <fieldset>
+                  <legend className="sr-only">Medio de pago</legend>
+                  <div className="grid gap-3">
+                    {offeredPayments.map((method) => (
+                      <RadioCard
+                        key={method.id}
+                        name="payment"
+                        value={method.id}
+                        checked={paymentId === method.id}
+                        onChange={(value) => set({ payment: value as CheckoutDraft["payment"] })}
+                        title={method.name}
+                        description={method.description}
+                        icon={hasPaymentLogo(method.id) ? undefined : paymentIcons[method.id]}
+                        aside={hasPaymentLogo(method.id) ? <PaymentLogo id={method.id} /> : undefined}
+                      />
+                    ))}
+                  </div>
+                </fieldset>
+                <div className="mt-5 flex gap-3.5 rounded-[3px] bg-sand/70 px-5 py-4 text-[0.75rem] leading-relaxed text-taupe">
+                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-bronze" strokeWidth={1.25} />
+                  <p>
+                    {isTransfer
+                      ? "Al confirmar te enviaremos los datos para transferir. Preparamos tu pedido apenas recibamos el pago."
+                      : `Al confirmar te redirigiremos a ${payment.name} para pagar de forma segura.`}{" "}
+                    <span className="text-ink">
+                      {isTransfer
+                        ? "Tu pedido queda reservado mientras recibimos el depósito."
+                        : `Pagas en el sitio seguro de ${gatewaySite[payment.id] ?? payment.name}; nosotros nunca vemos los datos de tu tarjeta.`}
+                    </span>
+                  </p>
+                </div>
+              </>
+            ) : (
+              <NoPaymentNotice />
+            )}
+
+            <div className="mt-7">
+              {formMessage && (
+                <p
+                  role="alert"
+                  className="mb-5 rounded-[3px] border border-[#b5654f]/30 bg-[#b5654f]/[0.06] px-4 py-3 text-[0.8125rem] text-[#a2533f]"
+                >
+                  {formMessage}
+                </p>
+              )}
+              <Button type={submitIn("pago")} size="lg" disabled={pending || !payment} className={cn("w-full", (pending || !payment) && "opacity-70")}>
+                <Lock strokeWidth={1.3} />
+                {!payment ? "Pago no disponible por ahora" : pending ? "Procesando…" : `${isTransfer ? "Confirmar pedido" : "Pagar"} · ${formatPrice(quote.total)}`}
+              </Button>
+              <p className="mt-4 text-center text-[0.6875rem] leading-relaxed text-taupe">
+                Al confirmar aceptas nuestros{" "}
+                <Link href="/terminos" className="underline decoration-beige underline-offset-4 hover:text-ink">
+                  Términos y condiciones
+                </Link>{" "}
+                y la{" "}
+                <Link href="/privacidad" className="underline decoration-beige underline-offset-4 hover:text-ink">
+                  Política de privacidad
+                </Link>
+                .
+              </p>
+            </div>
+          </CheckoutStep>
         </div>
       </form>
 
-      <ProcessingOverlay show={pending || redirecting} transfer={isTransfer} gateway={payment?.name ?? "la pasarela"} />
+      <ProcessingOverlay show={pending || redirecting} transfer={isTransfer} gateway={payment?.name ?? "la pasarela"} gatewayId={paymentId} />
     </>
   );
 }

@@ -56,6 +56,11 @@ export type ShippingAddress = {
   address: string;
   apartment?: string;
   notes?: string;
+  /**
+   * `true` si la dirección se encontró en el mapa del transportista al comprar; `false` si la clienta la confirmó tal
+   * como la escribió o no se pudo verificar (conviene revisarla antes de despachar). Sin dato en pedidos anteriores.
+   */
+  verified?: boolean;
 };
 
 export type Shipment = {

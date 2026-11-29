@@ -15,6 +15,7 @@ import { LAST_ORDER_COOKIE, lastOrderCookieOptions, readLastOrder, signLastOrder
 import { MercadoPagoError } from "@/server/payments/mercadopago";
 import { getTransactionStatus, isApproved, WebpayError } from "@/server/payments/webpay";
 import { REF_COOKIE, resolveAttribution } from "@/server/sellers/attribution";
+import { verifyAddressToken } from "@/server/shipping/token";
 import { consumeDiscount } from "@/server/repos/discounts";
 import { OutOfStockError } from "@/server/repos/errors";
 import { createOrder, getOrder, setOrderStatus } from "@/server/repos/orders";
@@ -151,6 +152,7 @@ export async function placeOrder(payload: CheckoutInput): Promise<PlaceOrderResu
         address: data.address,
         apartment: optional(data.apartment),
         notes: optional(data.notes),
+        verified: verifyAddressToken(data.addressToken, { region: data.region, comuna: data.comuna, address: data.address }),
       },
       lines: quote.lines,
       subtotal: quote.subtotal,

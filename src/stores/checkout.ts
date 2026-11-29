@@ -26,6 +26,12 @@ export type CheckoutDraft = {
   discountCode: string;
   /** Datos del código validado por el servidor (los códigos creados en el admin no están en el cliente). */
   discountInfo: { code: string; kind: "percent" | "fixed"; value: number; label: string } | null;
+  /**
+   * Resultado de revisar la dirección en el mapa del transportista, atado a la dirección exacta (`key`): si la
+   * clienta cambia región, comuna o calle, deja de valer. `verified` trae el comprobante firmado por el servidor;
+   * `confirmed` = no se encontró y la clienta dijo que está bien; `unchecked` = no se pudo revisar.
+   */
+  addressCheck: { key: string; status: "verified" | "confirmed" | "unchecked"; token?: string } | null;
 };
 
 export const emptyDraft: CheckoutDraft = {
@@ -45,6 +51,7 @@ export const emptyDraft: CheckoutDraft = {
   payment: "webpay",
   discountCode: "",
   discountInfo: null,
+  addressCheck: null,
 };
 
 type CheckoutState = {

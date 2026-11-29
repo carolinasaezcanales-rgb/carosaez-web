@@ -84,7 +84,7 @@ export function CheckoutView() {
       </div>
 
       {/* Formulario */}
-      <div className="px-[clamp(1.25rem,4vw,3.5rem)] pt-10 pb-16 md:pt-14 lg:pr-[clamp(2.5rem,5vw,6rem)] lg:pb-24">
+      <div className="px-[clamp(1rem,4vw,3.5rem)] pt-8 pb-16 md:pt-12 lg:pr-[clamp(2.5rem,5vw,6rem)] lg:pb-24">
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
@@ -92,15 +92,12 @@ export function CheckoutView() {
           className="mx-auto w-full max-w-[38rem] lg:mr-0"
         >
           <p className="eyebrow text-[0.5625rem] text-taupe">
-            {pluralize(quote.count, "joya", "joyas")} · Paso final
+            {pluralize(quote.count, "joya", "joyas")} · Llegan en su caja firma, listas para regalar
           </p>
-          <h1 className="mt-4 font-serif text-display-md text-ink">
+          <h1 className="mt-3 font-serif text-display-sm text-ink">
             Finalizar <em className="text-bronze">compra</em>
           </h1>
-          <p className="mt-3 max-w-md text-[0.875rem] text-taupe">
-            Estás a un paso de tus nuevas joyas. Llegan en su caja firma, listas para regalar (o regalarte).
-          </p>
-          <div className="mt-12">
+          <div className="mt-8">
             <CheckoutForm
               quote={quote}
               serverErrors={serverErrors}

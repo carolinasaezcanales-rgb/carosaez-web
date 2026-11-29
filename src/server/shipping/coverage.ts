@@ -58,6 +58,18 @@ export function findCountyCode(areas: readonly CoverageArea[], comuna: string): 
   return alias ? (areas.find((a) => normalizeName(a.name) === alias)?.code ?? null) : null;
 }
 
+/**
+ * Nombre de la comuna tal como lo escribe Chilexpress («SANTIAGO CENTRO», «NUNOA»), según la copia local; null si no
+ * la cubre. Es el nombre que pide su buscador de direcciones (con el nuestro, «Santiago» no encuentra nada).
+ */
+export function chilexpressCountyName(region: RegionId, comuna: string): string | null {
+  const regionCode = CHILEXPRESS_REGION_CODE[region];
+  if (!regionCode) return null;
+  const areas = snapshotAreas(regionCode);
+  const code = findCountyCode(areas, comuna);
+  return code ? (areas.find((area) => area.code === code)?.name ?? null) : null;
+}
+
 const TTL_MS = 24 * 60 * 60 * 1000;
 const live = new Map<string, { at: number; areas: CoverageArea[] }>();
 
