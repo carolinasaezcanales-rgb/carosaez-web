@@ -44,7 +44,7 @@ Estado: integración completa y probada en ambiente de integración (`TBK_ENV=in
 | Despacho: plazos y costos informados | Cumple en `/envios-y-cambios` y en el checkout. |
 | HTTPS en producción | Depende del despliegue (CloudFront/ALB con certificado). |
 | No almacenar datos de tarjeta | Cumple: solo se guardan los últimos 4 dígitos y el código de autorización; nunca el PAN ni el CVV; no se registran en logs. |
-| Mercado Pago aparece en el texto de `/terminos` | **Ojo**: el texto lista los medios de `commerce.paymentMethods` (incluye Mercado Pago, hoy oculto en el checkout). Quitarlo del texto hasta activar credenciales. |
+| Medios de pago que nombra el sitio | Desde el 29-nov-2026 el checkout ofrece Webpay solo si puede cobrar de verdad (en producción: `TBK_ENV=production` con código de comercio y llave) y Mercado Pago solo con `MP_ACCESS_TOKEN` (ver `docs/mercado-pago.md`). El pie, la bolsa y el checkout nombran los medios que el servidor ofrece; `/terminos`, `/privacidad` y las preguntas frecuentes dicen «Webpay Plus o Mercado Pago, según el medio disponible». |
 
 ## 4. Cómo funciona el retorno (resumen para soporte)
 
