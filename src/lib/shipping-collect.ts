@@ -20,7 +20,16 @@ export const COLLECT_COURIERS = [
 
 export type CollectCourier = (typeof COLLECT_COURIERS)[number]["id"];
 export type CollectMode = "domicilio" | "sucursal";
-export type ShippingCollect = { mode: CollectMode; courier?: CollectCourier; branch?: string };
+export type ShippingCollect = {
+  mode: CollectMode;
+  courier?: CollectCourier;
+  /** Sucursal donde retira (texto que ve la tienda y el courier). */
+  branch?: string;
+  /** Sucursal elegida en el listado (`chilexpress:<código>`, `osm:…`) o «manual» si la escribió; y su ubicación. */
+  branchId?: string;
+  lat?: number;
+  lng?: number;
+};
 
 export const collectCourierIds = COLLECT_COURIERS.map((courier) => courier.id) as [CollectCourier, ...CollectCourier[]];
 export const isCollectCourier = (value: unknown): value is CollectCourier => collectCourierIds.includes(value as CollectCourier);
@@ -32,14 +41,25 @@ export const COLLECT_LABEL = "Por pagar (pago en destino)";
 export const COLLECT_CARRIER = "por_pagar";
 export const BRANCH_MAX_LENGTH = 160;
 
-/** «Por pagar (pago en destino) · Retiro en sucursal Starken: Providencia» / «… · A domicilio». */
+/** «Por pagar (pago en destino) · Retiro en sucursal Starken: Providencia» / «… · Starken a domicilio». */
 export function collectServiceName(collect: ShippingCollect): string {
+  const courier = collectCourierName(collect.courier);
   if (collect.mode === "sucursal") {
-    const courier = collectCourierName(collect.courier);
     const branch = collect.branch?.trim();
     return `${COLLECT_LABEL} · Retiro en sucursal${courier ? ` ${courier}` : ""}${branch ? `: ${branch}` : ""}`;
   }
-  return `${COLLECT_LABEL} · A domicilio`;
+  return `${COLLECT_LABEL} · ${courier ? `${courier} a domicilio` : "A domicilio"}`;
+}
+
+/**
+ * Recargo de Chilexpress por el envío por pagar sobre su tarifa (Guía de servicios de Chilexpress, 2026): 10 % al
+ * retirar en sucursal y 15 % a domicilio. Con la tarifa del cotizador da el monto aproximado que pagará al recibir.
+ */
+export const CHILEXPRESS_COLLECT_SURCHARGE: Record<CollectMode, number> = { sucursal: 0.1, domicilio: 0.15 };
+
+/** Monto aproximado por pagar con Chilexpress: tarifa del cotizador + recargo, redondeado a la decena. */
+export function chilexpressCollectEstimate(quotedPrice: number, mode: CollectMode): number {
+  return Math.round((quotedPrice * (1 + CHILEXPRESS_COLLECT_SURCHARGE[mode])) / 10) * 10;
 }
 
 /** ¿Este envío es por pagar? (acepta un `Shipment` del pedido o una opción del checkout). */
@@ -59,14 +79,15 @@ const MIN_BRANCH_LENGTH = 3;
  */
 export function collectFieldErrors(raw: { collectMode?: unknown; collectCourier?: unknown; collectBranch?: unknown }) {
   const errors: Partial<Record<"collectMode" | "collectCourier" | "collectBranch", string>> = {};
+  // Primero el courier (con él se ve el monto y las sucursales), después dónde lo recibe.
+  if (!isCollectCourier(raw.collectCourier)) errors.collectCourier = "Elige el courier.";
   if (raw.collectMode !== "domicilio" && raw.collectMode !== "sucursal") {
     errors.collectMode = "Elige si lo recibes en tu domicilio o lo retiras en una sucursal.";
     return errors;
   }
   if (raw.collectMode === "sucursal") {
-    if (!isCollectCourier(raw.collectCourier)) errors.collectCourier = "Elige el courier.";
     const branch = typeof raw.collectBranch === "string" ? raw.collectBranch.trim() : "";
-    if (branch.length < MIN_BRANCH_LENGTH) errors.collectBranch = "Escribe la sucursal donde quieres retirarlo.";
+    if (branch.length < MIN_BRANCH_LENGTH) errors.collectBranch = "Elige o escribe la sucursal donde quieres retirarlo.";
     else if (branch.length > BRANCH_MAX_LENGTH) errors.collectBranch = `Máximo ${BRANCH_MAX_LENGTH} caracteres.`;
   }
   return errors;

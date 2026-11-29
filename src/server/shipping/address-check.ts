@@ -156,3 +156,46 @@ export async function checkAddress(
 export function clearAddressCache() {
   cache.clear();
 }
+
+/* ——— Coordenadas de una dirección (para ordenar sucursales por cercanía y ubicarlas en el mapa) ——— */
+
+export type GeoPoint = { lat: number; lng: number };
+type GeoreferenceCoords = { statusCode?: number; data?: { addressId?: number; latitude?: string | number; longitude?: string | number } | null };
+
+const pointCache = new Map<string, { until: number; point: GeoPoint | null }>();
+
+/**
+ * Coordenadas de «calle y número» en una comuna según el mapa de Chilexpress, o null si no la encuentra o no responde.
+ * Nunca lanza. Se recuerdan 12 h (las no encontradas, 30 min).
+ */
+export async function geocodeAddress(input: { region: RegionId; comuna: string; address: string }, now = Date.now()): Promise<GeoPoint | null> {
+  const county = chilexpressCountyName(input.region, input.comuna);
+  const readings = parseStreetAddress(input.address);
+  if (!county || readings.length === 0) return null;
+  const key = `${county}|${upperAscii(input.address)}`;
+  const hit = pointCache.get(key);
+  if (hit && hit.until > now) return hit.point;
+  const deadline = AbortSignal.timeout(TOTAL_TIMEOUT_MS);
+  try {
+    for (const reading of readings) {
+      const json = await requestJson<GeoreferenceCoords>("POST", georeferenceUrl("addresses/georeference"), {
+        headers: headers(),
+        body: { countyName: county, streetName: upperAscii(reading.street), number: reading.number },
+        signal: timeoutSignal(LOOKUP_TIMEOUT_MS, deadline),
+        label: "Chilexpress georreferencia",
+      });
+      const lat = Number(json.data?.latitude);
+      const lng = Number(json.data?.longitude);
+      if (json.statusCode === 0 && Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
+        const point = { lat, lng };
+        pointCache.set(key, { until: now + VERIFIED_TTL_MS, point });
+        return point;
+      }
+    }
+    pointCache.set(key, { until: now + NOT_FOUND_TTL_MS, point: null });
+    return null;
+  } catch (error) {
+    console.warn("[envio/ubicar] no se pudo ubicar", error instanceof Error ? error.message : "");
+    return null;
+  }
+}

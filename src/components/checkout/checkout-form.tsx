@@ -17,6 +17,7 @@ import type { OrderQuote } from "@/components/checkout/pricing";
 import { ProcessingOverlay } from "@/components/checkout/processing-overlay";
 import { RadioCard } from "@/components/checkout/radio-card";
 import { ShippingOptions } from "@/components/checkout/shipping-options";
+import { useShippingQuote } from "@/components/checkout/shipping-api";
 import { goToPayment } from "@/components/checkout/webpay-redirect";
 import {
   fieldOrder,
@@ -30,7 +31,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { placeOrder } from "@/lib/actions/checkout";
 import { formatMobile, formatRut, getRegion, regions } from "@/lib/chile";
 import { formatPrice } from "@/lib/format";
-import { COLLECT_LABEL, collectServiceName } from "@/lib/shipping-collect";
+import { chilexpressCollectEstimate, COLLECT_LABEL, collectServiceName, type CollectCourier, type CollectMode } from "@/lib/shipping-collect";
 import { cn } from "@/lib/utils";
 import { useCart } from "@/stores/cart";
 import { useCheckout, type CheckoutDraft } from "@/stores/checkout";
@@ -240,7 +241,18 @@ export function CheckoutForm({
   const bind = (
     field: Exclude<
       keyof CheckoutDraft,
-      "newsletter" | "shipping" | "shippingRate" | "payment" | "discountInfo" | "addressCheck" | "shippingPayment" | "collectMode" | "collectCourier"
+      | "newsletter"
+      | "shipping"
+      | "shippingRate"
+      | "payment"
+      | "discountInfo"
+      | "addressCheck"
+      | "shippingPayment"
+      | "collectMode"
+      | "collectCourier"
+      | "collectBranchId"
+      | "collectBranchLat"
+      | "collectBranchLng"
     >,
   ) => {
     const error = errorFor(field);
@@ -256,6 +268,18 @@ export function CheckoutForm({
   };
 
   const region = getRegion(draft.region);
+
+  // Cotización del envío (la misma que usa la lista de envío pagado: queda en caché). Da el «desde» del envío pagado y
+  // la tarifa del cotizador de Chilexpress para el monto aproximado por pagar.
+  const { state: shippingQuote } = useShippingQuote(draft.region, draft.comuna, items);
+  const quotedRates = shippingQuote.status === "ready" ? shippingQuote.data.rates : null;
+  const paidFrom = quotedRates?.length ? Math.min(...quotedRates.map((rate) => rate.price)) : null;
+  const chilexpressStandard = quotedRates?.find((rate) => rate.carrier === "chilexpress" && rate.tier === "standard");
+  const chilexpressQuote =
+    shippingQuote.status === "loading" ? undefined : chilexpressStandard ? Math.max(chilexpressStandard.basePrice ?? 0, chilexpressStandard.price) || null : null;
+  const collectEstimate =
+    draft.collectCourier === "chilexpress" && draft.collectMode && chilexpressQuote ? chilexpressCollectEstimate(chilexpressQuote, draft.collectMode) : null;
+  const clearBranch = { collectBranch: "", collectBranchId: "", collectBranchLat: null, collectBranchLng: null } as const;
   const isTransfer = paymentId === "transferencia";
 
   // Deja en el borrador el medio que realmente quedó elegido (un borrador antiguo puede traer uno que ya no se ofrece).
@@ -430,7 +454,10 @@ export function CheckoutForm({
     ),
     envio: collect ? (
       draft.collectMode ? (
-        collectServiceName({ mode: draft.collectMode, courier: draft.collectCourier || undefined, branch: draft.collectBranch })
+        <>
+          {collectServiceName({ mode: draft.collectMode, courier: draft.collectCourier || undefined, branch: draft.collectBranch })}
+          {collectEstimate && <span className="block text-[0.75rem] tabular-nums">Aprox. {formatPrice(collectEstimate)} al recibir</span>}
+        </>
       ) : (
         COLLECT_LABEL
       )
@@ -659,11 +686,18 @@ export function CheckoutForm({
             summary={summaries.envio}
             onEdit={() => goTo("envio")}
           >
-            <ShippingPaymentChoice value={draft.shippingPayment} onChange={(value) => set({ shippingPayment: value })} />
+            <ShippingPaymentChoice value={draft.shippingPayment} paidFrom={paidFrom} onChange={(value) => set({ shippingPayment: value })} />
             {collect ? (
               <CollectShipping
+                region={draft.region}
+                comuna={draft.comuna}
+                homeAddress={draft.address}
                 mode={draft.collectMode}
                 courier={draft.collectCourier}
+                branchId={draft.collectBranchId}
+                branchLat={draft.collectBranchLat}
+                branchLng={draft.collectBranchLng}
+                chilexpressQuote={chilexpressQuote}
                 address={{
                   name: `${draft.firstName.trim()} ${draft.lastName.trim()}`.trim(),
                   lines: [
@@ -673,11 +707,17 @@ export function CheckoutForm({
                 }}
                 branchInput={bind("collectBranch")}
                 errors={{ mode: errorFor("collectMode"), courier: errorFor("collectCourier"), branch: errorFor("collectBranch") }}
-                onMode={(mode) => set({ collectMode: mode })}
-                onCourier={(courier) => {
-                  set({ collectCourier: courier });
-                  window.setTimeout(() => document.getElementById(fieldId("collectBranch"))?.focus({ preventScroll: true }), 60);
+                onCourier={(courier: CollectCourier) => {
+                  // Otro courier, otras sucursales: la elegida antes ya no sirve.
+                  if (courier !== draft.collectCourier) set({ collectCourier: courier, ...clearBranch });
                 }}
+                onMode={(mode: CollectMode) => {
+                  if (mode !== draft.collectMode) set({ collectMode: mode, ...clearBranch });
+                }}
+                onPickBranch={(branch) =>
+                  set({ collectBranch: branch.text, collectBranchId: branch.id, collectBranchLat: branch.lat, collectBranchLng: branch.lng })
+                }
+                onBranchText={(text) => set({ collectBranch: text, collectBranchId: "manual", collectBranchLat: null, collectBranchLng: null })}
                 onEditAddress={() => goTo("entrega", "address")}
               />
             ) : (
@@ -698,6 +738,17 @@ export function CheckoutForm({
                     {errorFor("shipping")}
                   </p>
                 )}
+                <p className="mt-4 text-[0.75rem] leading-relaxed text-taupe">
+                  ¿Prefieres Starken o Blue Express?{" "}
+                  <button
+                    type="button"
+                    onClick={() => set({ shippingPayment: "por_pagar" })}
+                    className="text-ink underline decoration-gold underline-offset-4 transition-colors hover:text-bronze"
+                  >
+                    Elige envío por pagar
+                  </button>{" "}
+                  y lo pagas al recibir.
+                </p>
               </>
             )}
             <StepActions>

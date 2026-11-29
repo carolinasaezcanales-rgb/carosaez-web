@@ -151,13 +151,20 @@ export async function priceOrder(data: CheckoutData): Promise<{ ok: true; quote:
     if (problem || (mode !== "domicilio" && mode !== "sucursal")) {
       return { ok: false, field: "shipping", message: problem ?? "Elige si lo recibes en tu domicilio o lo retiras en una sucursal." };
     }
-    let collect: ShippingCollect = { mode };
-    if (mode === "sucursal" && isCollectCourier(data.collectCourier)) {
-      collect = { mode, courier: data.collectCourier, branch: (data.collectBranch ?? "").trim() };
+    if (!isCollectCourier(data.collectCourier)) return { ok: false, field: "shipping", message: "Elige el courier." };
+    let collect: ShippingCollect = { mode, courier: data.collectCourier };
+    if (mode === "sucursal") {
+      const located = typeof data.collectBranchLat === "number" && typeof data.collectBranchLng === "number";
+      collect = {
+        ...collect,
+        branch: (data.collectBranch ?? "").trim(),
+        ...(data.collectBranchId ? { branchId: data.collectBranchId } : {}),
+        ...(located ? { lat: data.collectBranchLat as number, lng: data.collectBranchLng as number } : {}),
+      };
     }
     shipment = {
       carrier: COLLECT_CARRIER,
-      serviceCode: mode === "sucursal" ? `por_pagar_sucursal_${collect.courier}` : "por_pagar_domicilio",
+      serviceCode: `por_pagar_${mode}_${collect.courier}`,
       serviceName: collectServiceName(collect),
       price: 0,
       collect,

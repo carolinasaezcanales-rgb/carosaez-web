@@ -29,6 +29,10 @@ export type CheckoutDraft = {
   collectMode: CollectMode | "";
   collectCourier: CollectCourier | "";
   collectBranch: string;
+  /** Sucursal elegida en el listado o el mapa (`chilexpress:<código>`, `osm:…`, «manual») y su ubicación. */
+  collectBranchId: string;
+  collectBranchLat: number | null;
+  collectBranchLng: number | null;
   payment: PaymentMethodId;
   discountCode: string;
   /** Datos del código validado por el servidor (los códigos creados en el admin no están en el cliente). */
@@ -59,6 +63,9 @@ export const emptyDraft: CheckoutDraft = {
   collectMode: "",
   collectCourier: "",
   collectBranch: "",
+  collectBranchId: "",
+  collectBranchLat: null,
+  collectBranchLng: null,
   payment: "webpay",
   discountCode: "",
   discountInfo: null,

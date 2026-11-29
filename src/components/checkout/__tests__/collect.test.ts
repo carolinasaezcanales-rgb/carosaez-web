@@ -4,24 +4,25 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { COLLECT_LABEL, collectFieldErrors, collectServiceName, isCollectShipment, shippingAmountLabel } from "@/lib/shipping-collect";
+import { COLLECT_LABEL, chilexpressCollectEstimate, collectFieldErrors, collectServiceName, isCollectShipment, shippingAmountLabel } from "@/lib/shipping-collect";
 
-test("por pagar a domicilio: no pide courier ni sucursal", () => {
-  assert.deepEqual(collectFieldErrors({ collectMode: "domicilio" }), {});
-  assert.deepEqual(collectFieldErrors({ collectMode: "domicilio", collectCourier: "", collectBranch: "" }), {});
+test("por pagar a domicilio: pide courier, no sucursal", () => {
+  assert.deepEqual(collectFieldErrors({ collectMode: "domicilio", collectCourier: "starken" }), {});
+  assert.deepEqual(collectFieldErrors({ collectMode: "domicilio", collectCourier: "starken", collectBranch: "" }), {});
+  assert.deepEqual(collectFieldErrors({ collectMode: "domicilio" }), { collectCourier: "Elige el courier." });
 });
 
 test("por pagar: hay que elegir domicilio o sucursal", () => {
   const message = "Elige si lo recibes en tu domicilio o lo retiras en una sucursal.";
-  assert.equal(collectFieldErrors({}).collectMode, message);
-  assert.equal(collectFieldErrors({ collectMode: "" }).collectMode, message);
-  assert.equal(collectFieldErrors({ collectMode: "oficina" }).collectMode, message);
+  assert.equal(collectFieldErrors({ collectCourier: "bluex" }).collectMode, message);
+  assert.equal(collectFieldErrors({ collectCourier: "bluex", collectMode: "" }).collectMode, message);
+  assert.equal(collectFieldErrors({ collectCourier: "bluex", collectMode: "oficina" }).collectMode, message);
 });
 
 test("por pagar en sucursal: courier conocido y sucursal escrita", () => {
   assert.deepEqual(collectFieldErrors({ collectMode: "sucursal", collectBranch: "Providencia" }), { collectCourier: "Elige el courier." });
   assert.ok(collectFieldErrors({ collectMode: "sucursal", collectCourier: "dhl", collectBranch: "Providencia" }).collectCourier);
-  assert.deepEqual(collectFieldErrors({ collectMode: "sucursal", collectCourier: "starken" }), { collectBranch: "Escribe la sucursal donde quieres retirarlo." });
+  assert.deepEqual(collectFieldErrors({ collectMode: "sucursal", collectCourier: "starken" }), { collectBranch: "Elige o escribe la sucursal donde quieres retirarlo." });
   assert.ok(collectFieldErrors({ collectMode: "sucursal", collectCourier: "starken", collectBranch: "  ab " }).collectBranch);
   assert.ok(collectFieldErrors({ collectMode: "sucursal", collectCourier: "starken", collectBranch: "x".repeat(161) }).collectBranch);
   for (const courier of ["chilexpress", "starken", "bluex"]) {
@@ -38,9 +39,16 @@ test("textos: el envío por pagar nunca muestra un monto", () => {
   assert.equal(isCollectShipment({ carrier: "por_pagar" }), true);
   assert.equal(isCollectShipment(null), false);
   assert.equal(collectServiceName({ mode: "domicilio" }), "Por pagar (pago en destino) · A domicilio");
+  assert.equal(collectServiceName({ mode: "domicilio", courier: "chilexpress" }), "Por pagar (pago en destino) · Chilexpress a domicilio");
   assert.equal(
     collectServiceName({ mode: "sucursal", courier: "starken", branch: " Providencia " }),
     "Por pagar (pago en destino) · Retiro en sucursal Starken: Providencia",
   );
   assert.doesNotMatch(collectServiceName({ mode: "sucursal", courier: "bluex", branch: "Copec Las Condes" }), /\$|\d{3,}/);
+});
+
+test("monto aproximado por pagar de Chilexpress: cotizador + recargo", () => {
+  assert.equal(chilexpressCollectEstimate(5661, "sucursal"), 6230);
+  assert.equal(chilexpressCollectEstimate(5661, "domicilio"), 6510);
+  assert.equal(chilexpressCollectEstimate(13761, "sucursal"), 15140);
 });
