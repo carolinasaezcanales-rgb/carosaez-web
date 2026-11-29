@@ -5,6 +5,7 @@
  */
 import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, table } from "@/server/aws";
+import { postgres } from "@/server/postgres";
 import { getSubscriber, subscribe } from "@/server/repos/subscribers";
 import { scanAll } from "@/server/repos/util";
 import type { Subscriber } from "@/server/types";
@@ -19,6 +20,13 @@ export async function subscribeEmail(email: string, source: Subscriber["source"]
 
 /** Idempotente: si la dirección no existe, no hace nada. */
 export async function unsubscribeEmail(email: string): Promise<void> {
+  if (process.env.DATABASE_URL) {
+    await postgres().query(
+      "UPDATE store.subscribers SET document = document || jsonb_build_object('status', 'unsubscribed', 'unsubscribedAt', $2::text) WHERE email = $1",
+      [norm(email), new Date().toISOString()],
+    );
+    return;
+  }
   try {
     await ddb().send(
       new UpdateCommand({
@@ -36,6 +44,10 @@ export async function unsubscribeEmail(email: string): Promise<void> {
 }
 
 export async function listSubscribedEmails(): Promise<string[]> {
+  if (process.env.DATABASE_URL) {
+    const { rows } = await postgres().query("SELECT email FROM store.subscribers WHERE document->>'status' = 'subscribed' ORDER BY email");
+    return rows.map((row) => row.email as string);
+  }
   const items = await scanAll<Subscriber>({
     TableName: table("subscribers"),
     FilterExpression: "#s = :s",

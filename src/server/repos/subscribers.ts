@@ -1,9 +1,15 @@
-/** Suscriptores de newsletter (tabla carosaez-subscribers, pk `email`). */
+/**
+ * Suscriptores de newsletter (pk `email`). Con PostgreSQL (`DATABASE_URL`): `store.subscribers`, un documento por
+ * correo; sin él, DynamoDB carosaez-subscribers.
+ */
 import { GetCommand, PutCommand, ScanCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { randomBytes } from "node:crypto";
 import { ddb, table } from "@/server/aws";
+import { postgres } from "@/server/postgres";
 import type { Subscriber } from "../types";
 import { clampLimit, decodeCursor, encodeCursor, normalizeEmail, nowIso } from "./util";
+
+const isPostgres = () => Boolean(process.env.DATABASE_URL);
 
 /** Token de baja: `<email en base64url>.<24 bytes aleatorios>` => se resuelve con un GetItem, sin escanear. */
 function newToken(email: string) {
@@ -21,6 +27,10 @@ function emailFromToken(token: string) {
 }
 
 export async function getSubscriber(email: string): Promise<Subscriber | null> {
+  if (isPostgres()) {
+    const { rows } = await postgres().query("SELECT document FROM store.subscribers WHERE email = $1", [normalizeEmail(email)]);
+    return (rows[0]?.document as Subscriber | undefined) ?? null;
+  }
   const out = await ddb().send(new GetCommand({ TableName: table("subscribers"), Key: { email: normalizeEmail(email) } }));
   return (out.Item as Subscriber | undefined) ?? null;
 }
@@ -37,6 +47,13 @@ export async function subscribe(email: string, source: Subscriber["source"]): Pr
     subscribedAt: nowIso(),
     unsubscribeToken: existing?.unsubscribeToken ?? newToken(key),
   };
+  if (isPostgres()) {
+    await postgres().query(
+      "INSERT INTO store.subscribers (document) VALUES ($1::jsonb) ON CONFLICT (email) DO UPDATE SET document = EXCLUDED.document",
+      [JSON.stringify(subscriber)],
+    );
+    return subscriber;
+  }
   await ddb().send(new PutCommand({ TableName: table("subscribers"), Item: subscriber }));
   return subscriber;
 }
@@ -49,6 +66,13 @@ export async function unsubscribeByToken(token: string): Promise<Subscriber | nu
   if (!current || current.unsubscribeToken !== token) return null;
   if (current.status === "unsubscribed") return current;
   const unsubscribedAt = nowIso();
+  if (isPostgres()) {
+    await postgres().query(
+      "UPDATE store.subscribers SET document = document || jsonb_build_object('status', 'unsubscribed', 'unsubscribedAt', $2::text) WHERE email = $1",
+      [current.email, unsubscribedAt],
+    );
+    return { ...current, status: "unsubscribed", unsubscribedAt };
+  }
   await ddb().send(
     new UpdateCommand({
       TableName: table("subscribers"),
@@ -63,6 +87,18 @@ export async function unsubscribeByToken(token: string): Promise<Subscriber | nu
 
 export async function listSubscribers(opts: { status?: Subscriber["status"]; limit?: number; cursor?: string } = {}) {
   const limit = clampLimit(opts.limit, 50, 1000);
+  if (isPostgres()) {
+    const after = decodeCursor(opts.cursor)?.email;
+    const { rows } = await postgres().query(
+      `SELECT document FROM store.subscribers
+        WHERE ($1::text IS NULL OR document->>'status' = $1) AND ($2::text IS NULL OR email > $2)
+        ORDER BY email LIMIT $3`,
+      [opts.status ?? null, typeof after === "string" ? after : null, limit + 1],
+    );
+    const page = rows.slice(0, limit).map((row) => row.document as Subscriber);
+    const last = page.at(-1);
+    return { items: page, cursor: rows.length > limit && last ? encodeCursor({ email: last.email }) : undefined };
+  }
   const items: Subscriber[] = [];
   let key = decodeCursor(opts.cursor);
   for (let guard = 0; guard < 80; guard++) {
@@ -83,6 +119,10 @@ export async function listSubscribers(opts: { status?: Subscriber["status"]; lim
 }
 
 export async function countSubscribers(status: Subscriber["status"] = "subscribed"): Promise<number> {
+  if (isPostgres()) {
+    const { rows } = await postgres().query("SELECT count(*)::int AS n FROM store.subscribers WHERE document->>'status' = $1", [status]);
+    return Number(rows[0]?.n ?? 0);
+  }
   let total = 0;
   let key: Record<string, unknown> | undefined;
   do {

@@ -1,10 +1,12 @@
 /**
- * Seguimiento de bolsas de clientas con sesión (campo `cart` de la tabla customers; no hay tabla nueva).
+ * Seguimiento de bolsas de clientas con sesión (campo `cart` de la ficha de la clienta; no hay tabla nueva).
+ * Con PostgreSQL (`DATABASE_URL`) el campo vive en el documento de `store.customers`; sin él, en DynamoDB.
  * Los precios, nombres y fotos se recalculan SIEMPRE desde el catálogo del servidor: del cliente solo se acepta
  * slug, opción y cantidad. Reglas de negocio puras (abandonado, recordatorios, métricas) en `server/carts/rules.ts`.
  */
 import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, table } from "@/server/aws";
+import { postgres } from "@/server/postgres";
 import { isAbandoned, itemsKey, summarizeCarts, type CartStats } from "@/server/carts/rules";
 import { lineId, MAX_QUANTITY } from "@/stores/cart";
 import type { CartSnapshot, Customer } from "../types";
@@ -24,6 +26,16 @@ export type CartRecord = {
 };
 
 const CART_FIELDS = "email, firstName, lastName, marketingOptIn, ordersCount, cart";
+const isPostgres = () => Boolean(process.env.DATABASE_URL);
+
+/** PostgreSQL: escribe `cart` solo si la ficha existe (nunca crea clientas fantasma). Devuelve true si existía. */
+async function writeCart(email: string, cart: CartSnapshot): Promise<boolean> {
+  const out = await postgres().query(
+    "UPDATE store.customers SET document = jsonb_set(document, '{cart}', $2::jsonb) WHERE email = $1",
+    [email, JSON.stringify(cart)],
+  );
+  return out.rowCount === 1;
+}
 
 /** Recalcula las líneas desde el catálogo. Descarta productos inexistentes/inactivos y opciones no válidas. */
 async function priceItems(items: CartInputItem[]): Promise<CartSnapshot["items"]> {
@@ -58,6 +70,10 @@ async function priceItems(items: CartInputItem[]): Promise<CartSnapshot["items"]
 const subtotalOf = (items: CartSnapshot["items"]) => items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
 
 async function readCart(email: string): Promise<CartSnapshot | undefined> {
+  if (isPostgres()) {
+    const { rows } = await postgres().query("SELECT document->'cart' AS cart FROM store.customers WHERE email = $1", [email]);
+    return (rows[0]?.cart as CartSnapshot | null | undefined) ?? undefined;
+  }
   const out = await ddb().send(
     new GetCommand({ TableName: table("customers"), Key: { email }, ProjectionExpression: "email, cart" }),
   );
@@ -83,6 +99,10 @@ export async function saveCartSnapshot(rawEmail: string, items: CartInputItem[])
     // Mismo contenido: solo se refrescan nombre/precio/foto si cambiaron en el catálogo, sin tocar el reloj.
     if (JSON.stringify(existing.items) === JSON.stringify(priced) && existing.subtotal === subtotal) return existing;
     const refreshed: CartSnapshot = { ...existing, items: priced, subtotal };
+    if (isPostgres()) {
+      await writeCart(email, refreshed);
+      return refreshed;
+    }
     await ddb()
       .send(
         new UpdateCommand({
@@ -100,6 +120,7 @@ export async function saveCartSnapshot(rawEmail: string, items: CartInputItem[])
   }
 
   const snapshot: CartSnapshot = { items: priced, subtotal, updatedAt: nowIso() };
+  if (isPostgres()) return (await writeCart(email, snapshot)) ? snapshot : null;
   try {
     await ddb().send(
       new UpdateCommand({
@@ -124,6 +145,14 @@ export async function saveCartSnapshot(rawEmail: string, items: CartInputItem[])
  */
 export async function clearCart(rawEmail: string, opts: { force?: boolean } = {}): Promise<void> {
   const email = normalizeEmail(rawEmail);
+  if (isPostgres()) {
+    await postgres().query(
+      `UPDATE store.customers SET document = document - 'cart'
+        WHERE email = $1 AND document ? 'cart' AND ($2::boolean OR NOT (document->'cart' ? 'recoveredAt'))`,
+      [email, Boolean(opts.force)],
+    );
+    return;
+  }
   try {
     await ddb().send(
       new UpdateCommand({
@@ -152,6 +181,14 @@ export async function markCartRecovered(rawEmail: string): Promise<boolean> {
     await clearCart(email, { force: true });
     return true;
   }
+  if (isPostgres()) {
+    await postgres().query(
+      `UPDATE store.customers SET document = jsonb_set(document, '{cart,recoveredAt}', to_jsonb($2::text))
+        WHERE email = $1 AND document ? 'cart' AND NOT (document->'cart' ? 'recoveredAt')`,
+      [email, nowIso()],
+    );
+    return true;
+  }
   try {
     await ddb().send(
       new UpdateCommand({
@@ -172,6 +209,18 @@ export async function markCartRecovered(rawEmail: string): Promise<boolean> {
 export async function recordReminderSent(rawEmail: string, cart: Pick<CartSnapshot, "updatedAt" | "remindersSentAt">): Promise<boolean> {
   const email = normalizeEmail(rawEmail);
   const sentCount = cart.remindersSentAt?.length ?? 0;
+  if (isPostgres()) {
+    const out = await postgres().query(
+      `UPDATE store.customers
+          SET document = jsonb_set(document, '{cart,remindersSentAt}',
+                COALESCE(document->'cart'->'remindersSentAt', '[]'::jsonb) || to_jsonb($2::text))
+        WHERE email = $1 AND document ? 'cart' AND document->'cart'->>'updatedAt' = $3
+          AND NOT (document->'cart' ? 'recoveredAt')
+          AND jsonb_array_length(COALESCE(document->'cart'->'remindersSentAt', '[]'::jsonb)) = $4`,
+      [email, nowIso(), cart.updatedAt, sentCount],
+    );
+    return out.rowCount === 1;
+  }
   try {
     await ddb().send(
       new UpdateCommand({
@@ -203,6 +252,13 @@ function toRecord(c: Customer): CartRecord | null {
 
 /** Todas las bolsas guardadas (la tabla de clientas es pequeña: un Scan filtrado). */
 export async function listCarts(): Promise<CartRecord[]> {
+  if (isPostgres()) {
+    const { rows } = await postgres().query("SELECT document FROM store.customers WHERE document ? 'cart'");
+    return rows.flatMap((row) => {
+      const record = toRecord(row.document as Customer);
+      return record ? [record] : [];
+    });
+  }
   const items = await scanAll<Customer>({
     TableName: table("customers"),
     FilterExpression: "attribute_exists(cart)",
