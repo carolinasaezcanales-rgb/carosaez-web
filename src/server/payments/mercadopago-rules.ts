@@ -262,7 +262,11 @@ const REVENUE: readonly Order["status"][] = ["paid", "preparing", "shipped", "de
 export function assessPayment(order: OrderForVerdict | null, payment: MpPayment, accountId: string): PaymentVerdict {
   // Solo dinero que entró a nuestra cuenta y que corresponde a un pedido de Mercado Pago de esta tienda.
   // (Con el access token también se ven los pagos que la cuenta hizo como COMPRADORA en otros comercios.)
-  if (!accountId || payment.collectorId !== accountId) return { action: "none", reason: "foreign_collector" };
+  // Un pago que informa OTRO cobrador se descarta. Uno que no informa cobrador (la API ya cambió de forma una vez:
+  // `collector_id` → `collector.id`) no se descarta por eso: deciden la referencia de un pedido nuestro de Mercado
+  // Pago, el monto y la moneda. Descartarlo dejaría un pedido pagado sin marcar.
+  if (!accountId) return { action: "none", reason: "foreign_collector" };
+  if (payment.collectorId !== undefined && payment.collectorId !== accountId) return { action: "none", reason: "foreign_collector" };
   if (!isOrderReference(payment.externalReference)) return { action: "none", reason: "no_reference" };
   if (!order || order.orderNumber !== payment.externalReference) return { action: "none", reason: "unknown_order" };
   if (order.payment.provider !== "mercadopago") return { action: "none", reason: "other_provider" };
@@ -310,7 +314,10 @@ const when = (payment: MpPayment) => {
  * antiguo al más nuevo (el primero paga el pedido; los demás son duplicados) y si queda alguno sin resultado.
  */
 export function paymentsForOrder(payments: readonly MpPayment[], orderNumber: string, accountId: string) {
-  const mine = payments.filter((payment) => payment.collectorId === accountId && payment.externalReference === orderNumber);
+  // Mismo criterio que `assessPayment`: se descarta el pago de otro cobrador, no el que no lo informa.
+  const mine = payments.filter(
+    (payment) => (payment.collectorId === undefined || payment.collectorId === accountId) && payment.externalReference === orderNumber,
+  );
   return {
     approved: mine.filter((payment) => payment.status === "approved").sort((a, b) => when(a) - when(b) || a.id.localeCompare(b.id)),
     unsettled: mine.some((payment) => ["pending", "in_process", "authorized"].includes(payment.status)),

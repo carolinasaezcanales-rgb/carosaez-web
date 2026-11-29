@@ -196,6 +196,8 @@ export async function settlePayment(payment: MpPayment, source: "return" | "webh
   const order = isOrderReference(payment.externalReference) ? await getOrder(payment.externalReference) : null;
   const verdict = assessPayment(order, payment, accountId);
   const orderNumber = order?.orderNumber;
+  // Señal temprana si Mercado Pago deja de informar el cobrador: el pago se juzga igual, pero conviene saberlo.
+  if (payment.collectorId === undefined) console.warn("[pagos] Mercado Pago no informó el cobrador del pago", payment.id, payment.status);
 
   if (verdict.action === "none") {
     if (verdict.reason === "rejected") return { outcome: "rejected", orderNumber, reason: payment.statusDetail };

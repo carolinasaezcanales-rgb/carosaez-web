@@ -249,9 +249,13 @@ export async function processReturn(params: ReturnParams): Promise<ReturnOutcome
     if (!orderNumber) return { to: failedUrl(reason) };
     const order = await getOrder(orderNumber);
     if (!order || order.payment.provider !== "webpay") return { to: failedUrl(reason) };
-    // Solo se acepta si coincide con el intento vigente (buyOrder y sesión): evita anular pedidos ajenos adivinando el número.
-    const matches = order.payment.buyOrder === tbkOrder && (!tbkSession || order.payment.sessionId === tbkSession);
-    if (matches && order.status === "pending_payment") {
+    // Solo cuenta si trae el intento vigente COMPLETO: orden de compra y sesión. La sesión es un valor al azar que
+    // solo conocen Transbank y el navegador que fue a pagar (Transbank siempre la devuelve en estos tres casos).
+    // Sin ella, o con otra, no se toca el pedido ni se entrega su cookie: con el puro número de pedido alguien podía
+    // anular un pedido ajeno y ver su página de confirmación (nombre, correo, teléfono y dirección).
+    const matches = order.payment.buyOrder === tbkOrder && Boolean(tbkSession) && order.payment.sessionId === tbkSession;
+    if (!matches) return { to: failedUrl(reason) };
+    if (order.status === "pending_payment") {
       await failOrder(order, reason === "anulado" ? "El cliente anuló el pago en Webpay." : "Venció el tiempo del formulario de pago en Webpay.");
       await auditPayment(`webpay.return.${reason}`, orderNumber);
     }

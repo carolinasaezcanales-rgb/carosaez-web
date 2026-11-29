@@ -236,7 +236,6 @@ test("monto, moneda o devolución parcial que no calzan → se devuelve y el ped
 test("lo que NO es un pago de un pedido de Mercado Pago de esta tienda se ignora (nunca se devuelve a ciegas)", () => {
   // Otra cuenta.
   assert.deepEqual(assessPayment(pending, payment({ collectorId: "999" }), ACCOUNT), { action: "none", reason: "foreign_collector" });
-  assert.deepEqual(assessPayment(pending, payment({ collectorId: undefined }), ACCOUNT), { action: "none", reason: "foreign_collector" });
   assert.deepEqual(assessPayment(pending, payment(), ""), { action: "none", reason: "foreign_collector" });
   // Otra venta de la misma cuenta (link de pago, QR…): sin número de pedido.
   assert.deepEqual(assessPayment(null, payment({ externalReference: undefined }), ACCOUNT), { action: "none", reason: "no_reference" });
@@ -320,9 +319,13 @@ test("normaliza el pago de la API y nunca guarda más que los últimos 4 dígito
   const nested = normalizePayment({ id: 132000000002, status: "approved", collector: { id: 225000001 }, transaction_amount: 50960, currency_id: "CLP", external_reference: "CS-7K2M9Q" });
   assert.equal(nested?.collectorId, ACCOUNT);
   assert.deepEqual(assessPayment(pending, nested!, ACCOUNT), { action: "accept" });
-  // Sin cobrador informado no se puede saber si el dinero es nuestro: no se acepta ni se devuelve.
+  // Sin cobrador informado no se descarta: deciden la referencia del pedido, el monto y la moneda
+  // (descartarlo dejaría un pedido pagado sin marcar si la API cambia de forma otra vez).
   const noCollector = normalizePayment({ id: 132000000003, status: "approved", transaction_amount: 50960, currency_id: "CLP", external_reference: "CS-7K2M9Q" });
-  assert.deepEqual(assessPayment(pending, noCollector!, ACCOUNT), { action: "none", reason: "foreign_collector" });
+  assert.equal(noCollector?.collectorId, undefined);
+  assert.deepEqual(assessPayment(pending, noCollector!, ACCOUNT), { action: "accept" });
+  assert.deepEqual(assessPayment(pending, { ...noCollector!, transactionAmount: 1 }, ACCOUNT), { action: "refund", reason: "amount_mismatch", closeOrder: true });
+  assert.deepEqual(assessPayment(pending, { ...noCollector!, externalReference: "CS-OTRO99" }, ACCOUNT), { action: "none", reason: "unknown_order" });
   assert.equal(normalizePayment(null), null);
   assert.equal(normalizePayment({ status: "approved" }), null);
   assert.equal(normalizePayment({ id: "abc", status: "approved" }), null);
