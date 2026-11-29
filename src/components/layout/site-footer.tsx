@@ -1,17 +1,20 @@
 import { Gift, RotateCcw, ShieldCheck, Truck } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Monogram } from "@/components/brand/logo";
 import { Sparkle } from "@/components/brand/sparkle";
 import { InstagramIcon, WhatsAppIcon } from "@/components/icons/social";
 import { NewsletterForm } from "@/components/layout/newsletter-form";
+import { OfferedPaymentNames } from "@/components/layout/offered-payments";
 import { getProducts } from "@/lib/data";
 import { formatPrice } from "@/lib/format";
 import { commerce, footerNav, legalNav, site, whatsappLink } from "@/lib/site";
 
-const assurances = [
+const assurances: { icon: typeof Truck; title: string; text: ReactNode }[] = [
   { icon: Truck, title: "Envíos a todo Chile", text: `Gratis sobre ${formatPrice(commerce.freeShippingThreshold)}` },
   { icon: RotateCcw, title: `Cambios en ${commerce.returnDays} días`, text: "Aros, solo por falla" },
-  { icon: ShieldCheck, title: "Pago 100% seguro", text: "Con Webpay Plus" },
+  // La pasarela que se nombra es la que el servidor ofrece hoy (Webpay Plus, Mercado Pago o ambas).
+  { icon: ShieldCheck, title: "Pago 100% seguro", text: <OfferedPaymentNames prefix="Con " fallback="Con tarjetas de débito o crédito" /> },
   { icon: Gift, title: "Lista para regalar", text: "Caja firma en cada pedido" },
 ];
 
@@ -128,7 +131,10 @@ export async function SiteFooter() {
               </li>
             ))}
           </ul>
-          <p className="tracking-[0.18em] uppercase">Pago seguro con Webpay Plus</p>
+          <p className="tracking-[0.18em] uppercase">
+            Pago seguro
+            <OfferedPaymentNames prefix=" con " />
+          </p>
         </div>
       </div>
     </footer>

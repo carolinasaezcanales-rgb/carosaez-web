@@ -4,13 +4,12 @@ import { ArrowLeft, Gift, Lock, RotateCcw, ShieldCheck, Truck } from "lucide-rea
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { CartEmpty } from "@/components/cart/cart-empty";
-import { useCatalog } from "@/components/catalog-provider";
+import { useCatalog, useOfferedPayments } from "@/components/catalog-provider";
 import { CartLineItem } from "@/components/cart/cart-line-item";
 import { FreeShippingMeter } from "@/components/cart/free-shipping-meter";
 import { GiftMessage } from "@/components/cart/gift-message";
 import { RemovedNotice } from "@/components/cart/removed-notice";
 import { useLineRemoval } from "@/components/cart/use-line-removal";
-import { enabledPaymentMethods } from "@/components/checkout/pricing";
 import { ShippingEstimator, useEstimatedShipping } from "@/components/checkout/shipping-estimator";
 import { ProductCard } from "@/components/product/product-card";
 import { ButtonLink } from "@/components/ui/button";
@@ -149,6 +148,7 @@ export function CartPageView() {
 
 function OrderSummaryCard({ summary }: { summary: ReturnType<typeof summarize> }) {
   const estimate = useEstimatedShipping();
+  const offeredPayments = useOfferedPayments();
   const total = summary.subtotal + (estimate?.price ?? 0);
   return (
     <aside aria-labelledby="bolsa-resumen" className="lg:sticky lg:top-28 lg:self-start">
@@ -239,9 +239,11 @@ function OrderSummaryCard({ summary }: { summary: ReturnType<typeof summarize> }
           ))}
         </ul>
       </div>
-      <p className="eyebrow mt-5 text-center text-[0.5rem] text-taupe">
-        {enabledPaymentMethods.map((method) => method.name).join(" · ")}
-      </p>
+      {offeredPayments.length > 0 && (
+        <p className="eyebrow mt-5 text-center text-[0.5rem] text-taupe">
+          {offeredPayments.map((method) => method.name).join(" · ")}
+        </p>
+      )}
     </aside>
   );
 }

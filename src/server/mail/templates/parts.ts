@@ -1,4 +1,5 @@
 import { formatPrice } from "@/lib/format";
+import { mercadoPagoDetail } from "@/lib/payment-labels";
 import { serverEnv } from "@/server/env";
 import type { Order, OrderLine } from "@/server/types";
 import { C, SANS, SERIF, absolute, esc, kv, kvTable, link, multiline, row, siteBase } from "../engine";
@@ -48,7 +49,7 @@ export function paymentInfo(order: Order): { title: string; detail?: string } {
   if (p.provider === "transferencia") {
     return { title: "Transferencia bancaria", detail: order.status === "pending_payment" ? "Pendiente de confirmación" : "Pago confirmado" };
   }
-  if (p.provider === "mercadopago") return { title: "Mercado Pago" };
+  if (p.provider === "mercadopago") return { title: "Mercado Pago", detail: mercadoPagoDetail(p) };
   const code = p.paymentTypeCode ?? "";
   const n = p.installments ?? 0;
   const card = p.cardLast4 ? ` •••• ${p.cardLast4}` : "";

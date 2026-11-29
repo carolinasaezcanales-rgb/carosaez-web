@@ -7,7 +7,8 @@ import { useEffect, useState, useTransition, type FormEvent, type ReactNode } fr
 import { GiftMessage } from "@/components/cart/gift-message";
 import { AccountStep, SavedAddressPicker } from "@/components/checkout/account-step";
 import { CheckoutSection } from "@/components/checkout/checkout-section";
-import { enabledPaymentMethods, getPaymentMethod, isPaymentEnabled, type OrderQuote } from "@/components/checkout/pricing";
+import { useOfferedPayments } from "@/components/catalog-provider";
+import type { OrderQuote } from "@/components/checkout/pricing";
 import { ProcessingOverlay } from "@/components/checkout/processing-overlay";
 import { RadioCard } from "@/components/checkout/radio-card";
 import { ShippingOptions } from "@/components/checkout/shipping-options";
@@ -24,6 +25,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { placeOrder } from "@/lib/actions/checkout";
 import { formatMobile, formatRut, getRegion, isValidMobile, isValidRut, regions } from "@/lib/chile";
 import { formatPrice } from "@/lib/format";
+import { whatsappLink } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { useCart } from "@/stores/cart";
 import { useCheckout, type CheckoutDraft } from "@/stores/checkout";
@@ -33,6 +35,31 @@ const paymentIcons: Record<string, ReactNode> = {
   mercadopago: <Wallet strokeWidth={1.2} />,
   transferencia: <Landmark strokeWidth={1.2} />,
 };
+
+/** Dónde se ingresa la tarjeta, por medio de pago. */
+const gatewaySite: Record<string, string> = { webpay: "Transbank", mercadopago: "Mercado Pago" };
+
+const noPaymentMessage = "Por ahora no podemos recibir pagos en línea. Escríbenos por WhatsApp y coordinamos tu compra.";
+
+/** Aviso cuando el servidor no ofrece ningún medio de pago: se dice de entrada, no al final del formulario. */
+function NoPaymentNotice({ className }: { className?: string }) {
+  return (
+    <div
+      role="alert"
+      className={cn("rounded-[3px] border border-[#b5654f]/30 bg-[#b5654f]/[0.06] px-5 py-4 text-[0.8125rem] leading-relaxed text-[#a2533f]", className)}
+    >
+      <p>Por ahora no podemos recibir pagos en línea. Tu bolsa queda guardada.</p>
+      <a
+        href={whatsappLink("Hola Caro Sáez, quiero hacer una compra y el pago en línea no está disponible")}
+        target="_blank"
+        rel="noreferrer"
+        className="mt-1 inline-block underline decoration-[#b5654f]/50 underline-offset-4 hover:text-ink"
+      >
+        Escríbenos por WhatsApp y coordinamos tu compra
+      </a>
+    </div>
+  );
+}
 
 const fieldId = (field: CheckoutField) => `checkout-${field}`;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -72,10 +99,17 @@ export function CheckoutForm({
   const [redirecting, setRedirecting] = useState(false);
   const [pending, startTransition] = useTransition();
 
+  // Medios de pago que el servidor ofrece hoy (según sus credenciales). Si el borrador trae uno que no se ofrece
+  // (o ninguno), vale el primero de la lista; sin lista no se puede pagar y el formulario lo dice.
+  const offeredPayments = useOfferedPayments();
+  const payment = offeredPayments.find((method) => method.id === draft.payment) ?? offeredPayments[0];
+  const paymentId = payment?.id;
+
   // El envío viaja como tarifa firmada por el servidor (verifyRate); el id fijo es solo el respaldo.
   const { shippingRate, ...draftFields } = draft;
   const payload: CheckoutInput = {
     ...draftFields,
+    payment: paymentId ?? draftFields.payment,
     shipping: (shippingRate ?? draftFields.shipping) as CheckoutInput["shipping"],
     giftMessage,
     items: items.map(({ slug, option, quantity }) => ({ slug, option, quantity })),
@@ -116,14 +150,22 @@ export function CheckoutForm({
   };
 
   const region = getRegion(draft.region);
-  const payment = getPaymentMethod(draft.payment);
-  const isTransfer = draft.payment === "transferencia";
-  const paymentEnabled = isPaymentEnabled(draft.payment);
+  const isTransfer = paymentId === "transferencia";
 
-  // Un borrador antiguo puede traer un medio de pago hoy oculto (Mercado Pago).
+  // Deja en el borrador el medio que realmente quedó elegido (un borrador antiguo puede traer uno que ya no se ofrece).
   useEffect(() => {
-    if (!isPaymentEnabled(useCheckout.getState().draft.payment)) updateDraft({ payment: "webpay" });
-  }, [updateDraft]);
+    if (paymentId && useCheckout.getState().draft.payment !== paymentId) updateDraft({ payment: paymentId });
+  }, [paymentId, updateDraft]);
+
+  // Si la clienta vuelve con «atrás» desde la pasarela, el navegador puede restaurar esta página con la pantalla
+  // «Llevándote a tu pago» puesta: se quita para que pueda seguir.
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) setRedirecting(false);
+    };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, []);
 
   const complete = {
     contact: emailPattern.test(draft.email.trim()) && isValidMobile(draft.phone),
@@ -131,13 +173,17 @@ export function CheckoutForm({
       Boolean(draft.firstName.trim() && draft.lastName.trim() && region && draft.comuna && draft.address.trim()) &&
       (draft.rut.trim() === "" || isValidRut(draft.rut)),
     shipping: Boolean(quote.shipping?.available),
-    payment: Boolean(payment) && paymentEnabled,
+    payment: Boolean(payment),
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitted(true);
     setFormMessage(null);
+    if (!payment) {
+      setFormMessage(noPaymentMessage);
+      return;
+    }
     if (!validation.data) {
       const count = Object.keys(validation.errors).length;
       setFormMessage(
@@ -168,6 +214,7 @@ export function CheckoutForm({
   return (
     <>
       <form onSubmit={handleSubmit} noValidate aria-label="Datos de compra">
+        {!payment && <NoPaymentNotice className="mb-10" />}
         <CheckoutSection id="contacto" step={1} title="Contacto" complete={complete.contact}
           description="Te enviaremos la confirmación y el seguimiento de tu pedido.">
           <AccountStep />
@@ -317,37 +364,43 @@ export function CheckoutForm({
         </CheckoutSection>
 
         <CheckoutSection id="pago" step={4} title="Pago" complete={complete.payment}
-          description="Todas las transacciones son seguras y cifradas.">
-          <fieldset>
-            <legend className="sr-only">Medio de pago</legend>
-            <div className="grid gap-3">
-              {enabledPaymentMethods.map((method) => (
-                <RadioCard
-                  key={method.id}
-                  name="payment"
-                  value={method.id}
-                  checked={draft.payment === method.id}
-                  onChange={(value) => set({ payment: value as CheckoutDraft["payment"] })}
-                  title={method.name}
-                  description={method.description}
-                  icon={paymentIcons[method.id]}
-                />
-              ))}
-            </div>
-          </fieldset>
-          <div className="mt-5 flex gap-3.5 rounded-[3px] bg-sand/70 px-5 py-4 text-[0.75rem] leading-relaxed text-taupe">
-            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-bronze" strokeWidth={1.25} />
-            <p>
-              {isTransfer
-                ? "Al confirmar te enviaremos los datos para transferir. Preparamos tu pedido apenas recibamos el pago."
-                : `Al confirmar te redirigiremos a ${payment?.name ?? "la pasarela"} para pagar de forma segura.`}{" "}
-              <span className="text-ink">
-                {isTransfer
-                  ? "Tu pedido queda reservado mientras recibimos el depósito."
-                  : "Pagas en el sitio seguro de Transbank; nosotros nunca vemos los datos de tu tarjeta."}
-              </span>
-            </p>
-          </div>
+          description={payment ? "Todas las transacciones son seguras y cifradas." : "Por ahora no hay medios de pago en línea disponibles."}>
+          {payment ? (
+            <>
+              <fieldset>
+                <legend className="sr-only">Medio de pago</legend>
+                <div className="grid gap-3">
+                  {offeredPayments.map((method) => (
+                    <RadioCard
+                      key={method.id}
+                      name="payment"
+                      value={method.id}
+                      checked={paymentId === method.id}
+                      onChange={(value) => set({ payment: value as CheckoutDraft["payment"] })}
+                      title={method.name}
+                      description={method.description}
+                      icon={paymentIcons[method.id]}
+                    />
+                  ))}
+                </div>
+              </fieldset>
+              <div className="mt-5 flex gap-3.5 rounded-[3px] bg-sand/70 px-5 py-4 text-[0.75rem] leading-relaxed text-taupe">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-bronze" strokeWidth={1.25} />
+                <p>
+                  {isTransfer
+                    ? "Al confirmar te enviaremos los datos para transferir. Preparamos tu pedido apenas recibamos el pago."
+                    : `Al confirmar te redirigiremos a ${payment.name} para pagar de forma segura.`}{" "}
+                  <span className="text-ink">
+                    {isTransfer
+                      ? "Tu pedido queda reservado mientras recibimos el depósito."
+                      : `Pagas en el sitio seguro de ${gatewaySite[payment.id] ?? payment.name}; nosotros nunca vemos los datos de tu tarjeta.`}
+                  </span>
+                </p>
+              </div>
+            </>
+          ) : (
+            <NoPaymentNotice />
+          )}
         </CheckoutSection>
 
         <div className="border-t border-line pt-9">
@@ -359,9 +412,9 @@ export function CheckoutForm({
               {formMessage}
             </p>
           )}
-          <Button type="submit" size="lg" disabled={pending} className={cn("w-full", pending && "opacity-70")}>
+          <Button type="submit" size="lg" disabled={pending || !payment} className={cn("w-full", (pending || !payment) && "opacity-70")}>
             <Lock strokeWidth={1.3} />
-            {pending ? "Procesando…" : `${isTransfer ? "Confirmar pedido" : "Pagar"} · ${formatPrice(quote.total)}`}
+            {!payment ? "Pago no disponible por ahora" : pending ? "Procesando…" : `${isTransfer ? "Confirmar pedido" : "Pagar"} · ${formatPrice(quote.total)}`}
           </Button>
           <p className="mt-4 text-center text-[0.6875rem] leading-relaxed text-taupe">
             Al confirmar aceptas nuestros{" "}

@@ -50,9 +50,13 @@ export const commerce = {
       freeEligible: false,
     },
   ],
+  /**
+   * Medios de pago que el código conoce. Cuáles se OFRECEN lo decide el servidor según su entorno
+   * (`@/server/payments/offered`) y llega al cliente por el `CatalogProvider` (`useOfferedPayments`).
+   */
   paymentMethods: [
     { id: "webpay", name: "Webpay Plus", description: "Tarjetas de débito y crédito" },
-    { id: "mercadopago", name: "Mercado Pago", description: "Hasta 3 cuotas sin interés" },
+    { id: "mercadopago", name: "Mercado Pago", description: "Tarjetas de crédito, débito y prepago" },
     { id: "transferencia", name: "Transferencia bancaria", description: "Confirmación en 24 horas" },
   ],
   discountCodes: {

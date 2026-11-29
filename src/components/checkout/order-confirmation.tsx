@@ -14,6 +14,7 @@ import type { PublicOrder } from "@/components/checkout/public-order";
 import { ButtonLink } from "@/components/ui/button";
 import { regionLabel } from "@/lib/chile";
 import { formatPrice } from "@/lib/format";
+import { mercadoPagoDetail, mercadoPagoTypeLabel } from "@/lib/payment-labels";
 import { whatsappLink } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { TrackOnMount } from "@/components/analytics/track-on-mount";
@@ -99,6 +100,7 @@ export function OrderConfirmation({
 function Confirmation({ order, bank, offerAccount }: { order: PublicOrder; bank: Bank; offerAccount: boolean }) {
   const [copied, setCopied] = useState(false);
   const transfer = order.payment.provider === "transferencia";
+  const mercadoPago = order.payment.provider === "mercadopago";
   const awaiting = transfer && order.status === "pending_payment";
   const steps = awaiting
     ? [
@@ -311,15 +313,17 @@ function Confirmation({ order, bank, offerAccount }: { order: PublicOrder; bank:
               <div>
                 <dt className="eyebrow text-[0.5625rem] text-taupe">Pago</dt>
                 <dd className="mt-2 leading-relaxed text-ink">
-                  {transfer ? "Transferencia bancaria" : "Webpay Plus"}
+                  {transfer ? "Transferencia bancaria" : mercadoPago ? "Mercado Pago" : "Webpay Plus"}
                   <span className="block text-taupe">
                     {transfer
                       ? awaiting
                         ? "Pendiente de transferencia."
                         : "Transferencia recibida."
-                      : `${paymentTypes[order.payment.paymentTypeCode ?? ""] ?? "Tarjeta"}${
-                          order.payment.cardLast4 ? ` · ···· ${order.payment.cardLast4}` : ""
-                        }`}
+                      : mercadoPago
+                        ? (mercadoPagoDetail(order.payment, "····") ?? "Pago aprobado.")
+                        : `${paymentTypes[order.payment.paymentTypeCode ?? ""] ?? "Tarjeta"}${
+                            order.payment.cardLast4 ? ` · ···· ${order.payment.cardLast4}` : ""
+                          }`}
                   </span>
                 </dd>
               </div>
@@ -327,7 +331,7 @@ function Confirmation({ order, bank, offerAccount }: { order: PublicOrder; bank:
 
             {awaiting && <BankInstructions bank={bank} order={order} />}
 
-            {!transfer && order.payment.authorizationCode && <WebpayVoucher order={order} />}
+            {!transfer && (mercadoPago ? order.payment.paymentId : order.payment.authorizationCode) && <PaymentVoucher order={order} />}
 
             {offerAccount && (
               <CreateAccountPrompt email={order.customer.email} orderNumber={order.orderNumber} className="mt-10" />
@@ -450,9 +454,10 @@ function BankInstructions({ bank, order }: { bank: Bank; order: PublicOrder }) {
   );
 }
 
-/** Comprobante de la transacción (datos que exige Transbank mostrar al comprador). */
-function WebpayVoucher({ order }: { order: PublicOrder }) {
+/** Comprobante de la transacción (datos que exige Transbank mostrar al comprador; los mismos para Mercado Pago). */
+function PaymentVoucher({ order }: { order: PublicOrder }) {
   const { payment } = order;
+  const mercadoPago = payment.provider === "mercadopago";
   const date = payment.transactionDate ? new Date(payment.transactionDate) : null;
   const installments = payment.installments && payment.installments > 0 ? payment.installments : 0;
   return (
@@ -463,14 +468,18 @@ function WebpayVoucher({ order }: { order: PublicOrder }) {
       <dl className="mt-4 text-[0.8125rem]">
         <Row label="Comercio" value="Caro Sáez Joyas · carosaez.cl" />
         <Row label="N.º de orden de compra" value={order.orderNumber} />
-        <Row label="Código de autorización" value={payment.authorizationCode ?? "—"} />
+        {mercadoPago && payment.paymentId && <Row label="N.º de operación de Mercado Pago" value={payment.paymentId} />}
+        {(!mercadoPago || payment.authorizationCode) && <Row label="Código de autorización" value={payment.authorizationCode ?? "—"} />}
         {date && !Number.isNaN(date.getTime()) && (
           <Row
             label="Fecha y hora"
             value={date.toLocaleString("es-CL", { dateStyle: "long", timeStyle: "short", timeZone: "America/Santiago" })}
           />
         )}
-        <Row label="Tipo de pago" value={paymentTypes[payment.paymentTypeCode ?? ""] ?? "Tarjeta"} />
+        <Row
+          label="Tipo de pago"
+          value={mercadoPago ? (mercadoPagoTypeLabel(payment.paymentType) ?? "Mercado Pago") : (paymentTypes[payment.paymentTypeCode ?? ""] ?? "Tarjeta")}
+        />
         {payment.cardLast4 && <Row label="Tarjeta" value={`···· ${payment.cardLast4}`} />}
         <Row label="Cuotas" value={installments > 1 ? `${installments} cuotas` : "Sin cuotas"} />
         <Row label="Monto pagado" value={formatPrice(order.total)} />

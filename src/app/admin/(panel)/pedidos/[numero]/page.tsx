@@ -14,6 +14,7 @@ import { DateTime, Money } from "@/components/admin/ui/money";
 import { PageHeader, Panel } from "@/components/admin/ui/page-header";
 import { Skeleton, SkeletonPage } from "@/components/admin/ui/skeleton";
 import { formatPrice } from "@/lib/format";
+import { mercadoPagoTypeLabel } from "@/lib/payment-labels";
 import { customerName } from "@/server/admin/orders";
 import { requireAdmin } from "@/server/auth/admin";
 import { getOrder } from "@/server/repos/orders";
@@ -79,7 +80,7 @@ async function OrderDetail({ params }: { params: Promise<{ numero: string }> }) 
           carrierName={carrierLabel[sh.carrier] ?? sh.carrier}
           trackingNumber={sh.trackingNumber}
           labelUrl={sh.labelUrl}
-          hasWebpayToken={Boolean(p.token)}
+          refundGateway={p.provider === "webpay" && p.token ? "Webpay" : p.provider === "mercadopago" && p.paymentId ? "Mercado Pago" : undefined}
           total={formatPrice(order.total)}
         />
       </div>
@@ -212,10 +213,15 @@ async function OrderDetail({ params }: { params: Promise<{ numero: string }> }) 
               <Row label="Medio">{paymentLabel[p.provider] ?? p.provider}</Row>
               {p.cardLast4 && <Row label="Tarjeta">•••• {p.cardLast4}</Row>}
               {p.paymentTypeCode && <Row label="Tipo">{paymentTypeLabel[p.paymentTypeCode] ?? p.paymentTypeCode}</Row>}
+              {p.paymentType && <Row label="Tipo">{mercadoPagoTypeLabel(p.paymentType) ?? p.paymentType}</Row>}
               {p.installments ? <Row label="Cuotas">{p.installments}</Row> : null}
               {p.authorizationCode && <Row label={p.provider === "webpay" ? "Cód. autorización" : "Referencia"}>{p.authorizationCode}</Row>}
               {p.transactionDate && <Row label="Fecha"><DateTime value={p.transactionDate} /></Row>}
               {p.buyOrder && <Row label="Orden de compra">{p.buyOrder}</Row>}
+              {p.paymentId && <Row label="N.º de operación">{p.paymentId}</Row>}
+              {p.provider === "mercadopago" && order.status === "pending_payment" && p.preferenceExpiresAt && (
+                <Row label="Puede pagar hasta"><DateTime value={p.preferenceExpiresAt} /></Row>
+              )}
               <Row label="Estado"><span>{orderStatusMeta[order.status].label}</span></Row>
             </dl>
           </Panel>

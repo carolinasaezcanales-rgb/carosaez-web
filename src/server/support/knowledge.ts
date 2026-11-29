@@ -2,11 +2,12 @@
  * Base de conocimiento del centro de ayuda: lo único que el asistente puede afirmar.
  * Se arma desde las mismas fuentes que el sitio (site.ts, faq.ts, ajustes) para que nunca contradiga a la tienda.
  */
-import { enabledPaymentMethods } from "@/components/checkout/pricing";
+import { paymentMethodsFor } from "@/components/checkout/pricing";
 import { faqGroups, plainAnswer, policy, returnShippingNote } from "@/lib/faq";
 import { formatPrice } from "@/lib/format";
 import { RESPONSE_SLA_HOURS } from "@/lib/support";
 import { commerce, site } from "@/lib/site";
+import { offeredPaymentIds } from "@/server/payments/offered";
 import type { StoreSettings } from "@/server/types";
 
 export function buildKnowledge(settings: Pick<StoreSettings, "freeShippingThreshold" | "flatShippingPrice">): string {
@@ -18,7 +19,10 @@ export function buildKnowledge(settings: Pick<StoreSettings, "freeShippingThresh
   const methods = commerce.shippingMethods
     .map((m) => `- ${m.name}: ${price(m.id, m.price)} · ${m.description}`)
     .join("\n");
-  const payments = enabledPaymentMethods.map((m) => `- ${m.name}: ${m.description}`).join("\n");
+  // Los medios que el servidor ofrece hoy (esta función corre en cada consulta del chat).
+  const payments =
+    paymentMethodsFor(offeredPaymentIds()).map((m) => `- ${m.name}: ${m.description}`).join("\n") ||
+    "- Por ahora no hay pago en línea disponible: la compra se coordina por WhatsApp.";
   const faq = faqGroups
     .map((group) => `## ${group.title}\n${group.items.map((item) => `[${item.id}] P: ${item.question}\nR: ${plainAnswer(item)}`).join("\n\n")}`)
     .join("\n\n");

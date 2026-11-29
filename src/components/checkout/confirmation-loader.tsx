@@ -24,7 +24,7 @@ export async function ConfirmationLoader({ searchParams }: { searchParams: Promi
   const order = await getOrder(orderNumber);
   if (!order || !(await canViewOrder(order))) return <NoOrder />;
 
-  if (order.payment.provider === "webpay") {
+  if (order.payment.provider === "webpay" || order.payment.provider === "mercadopago") {
     if (order.status === "payment_failed") redirect(`/checkout/pago-fallido?pedido=${orderNumber}&motivo=rechazado`);
     if (order.status === "pending_payment") redirect(`/checkout/pago-fallido?pedido=${orderNumber}&motivo=verificando`);
   }

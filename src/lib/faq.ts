@@ -7,7 +7,6 @@
  * Textos de ejemplo editables: revísalos antes de publicar.
  */
 import { formatPrice } from "@/lib/format";
-import { enabledPaymentMethods } from "@/components/checkout/pricing";
 import { commerce, site } from "@/lib/site";
 
 /** Políticas de servicio que aún no viven en `commerce`. */
@@ -48,8 +47,6 @@ export type FaqGroup = {
 
 // ——— Valores de comercio ———
 
-const list = new Intl.ListFormat("es", { style: "long", type: "conjunction" });
-
 function shippingMethod(id: string) {
   return commerce.shippingMethods.find((method) => method.id === id);
 }
@@ -65,7 +62,14 @@ const expressDays = express?.description.split(" · ")[0] ?? "24 a 48 horas";
 /** El envío express se cotiza según el destino: nunca se publica un precio fijo. */
 export const expressPriceNote = "Precio según destino: lo ves al pagar";
 
-const paymentNames = list.format(enabledPaymentMethods.map((method) => method.name));
+/**
+ * Pasarelas con tarjeta que la tienda puede usar («Webpay Plus o Mercado Pago»). Cuál se ofrece en cada momento lo
+ * decide el servidor según sus credenciales (`@/server/payments/offered`); estos textos son fijos (se generan sin
+ * ese dato), por eso las nombran como alternativas y no afirman cuál está activa.
+ */
+export const paymentGatewayNames = new Intl.ListFormat("es", { style: "long", type: "disjunction" }).format(
+  commerce.paymentMethods.filter((method) => method.id !== "transferencia").map((method) => method.name),
+);
 const [welcomeCode, welcomeDiscount] = Object.entries(commerce.discountCodes)[0] ?? [];
 const returnDays = commerce.returnDays;
 const installments = commerce.installments;
@@ -80,7 +84,7 @@ export const faqGroups: FaqGroup[] = [
         id: "medios-de-pago",
         question: "¿Qué medios de pago aceptan?",
         answer: [
-          `Aceptamos únicamente ${paymentNames}: pagas con tus tarjetas de débito o crédito, de forma segura. No recibimos transferencias ni pagos en efectivo.`,
+          `Pagas con tus tarjetas de débito, crédito o prepago, de forma segura, a través de ${paymentGatewayNames}: al finalizar tu compra verás el medio disponible. No recibimos transferencias ni pagos en efectivo.`,
         ],
       },
       ...(commerce.interestFreeInstallments
@@ -98,7 +102,7 @@ export const faqGroups: FaqGroup[] = [
         id: "compra-segura",
         question: "¿Es seguro comprar en la tienda online?",
         answer: [
-          "Sí. Los pagos se procesan directamente en Webpay Plus (Transbank), con sus propios estándares de seguridad: nunca vemos ni guardamos los datos de tu tarjeta. Todo el sitio funciona con conexión cifrada.",
+          `Sí. Los pagos se procesan directamente en la plataforma de pago (${paymentGatewayNames}), con sus propios estándares de seguridad: nunca vemos ni guardamos los datos de tu tarjeta. Todo el sitio funciona con conexión cifrada.`,
           "Puedes revisar cómo cuidamos tu información en nuestra [política de privacidad](/privacidad).",
         ],
       },

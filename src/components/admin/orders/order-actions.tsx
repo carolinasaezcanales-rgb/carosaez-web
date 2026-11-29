@@ -38,7 +38,8 @@ type Props = {
   carrierName: string;
   trackingNumber?: string;
   labelUrl?: string;
-  hasWebpayToken: boolean;
+  /** Pasarela por la que se puede devolver el dinero desde aquí («Webpay», «Mercado Pago»); sin valor, la devolución es a mano. */
+  refundGateway?: string;
   total: string;
 };
 
@@ -91,7 +92,7 @@ export function OrderActions(p: Props) {
         </ConfirmDialog>
       )}
 
-      {s === "pending_payment" && p.provider === "webpay" && (
+      {s === "pending_payment" && (p.provider === "webpay" || p.provider === "mercadopago") && (
         <Button
           variant="outline"
           size="sm"
@@ -102,7 +103,7 @@ export function OrderActions(p: Props) {
             setBusy(false);
           }}
         >
-          <RotateCcw /> Verificar pago en Webpay
+          <RotateCcw /> Verificar pago en {p.provider === "mercadopago" ? "Mercado Pago" : "Webpay"}
         </Button>
       )}
 
@@ -159,9 +160,9 @@ export function OrderActions(p: Props) {
           title="Reembolsar pedido"
           destructive
           description={
-            p.provider === "webpay" && p.hasWebpayToken
-              ? `Se anulará el cobro de ${p.total} en Webpay y el pedido quedará como reembolsado.`
-              : "El medio de pago no es Webpay: se marcará como reembolsado y deberás devolver el dinero a mano."
+            p.refundGateway
+              ? `Se devolverá el cobro de ${p.total} por ${p.refundGateway} y el pedido quedará como reembolsado.`
+              : "Este pago no se puede devolver desde aquí: se marcará como reembolsado y deberás devolver el dinero a mano."
           }
           confirmLabel="Reembolsar"
           onConfirm={() => run(() => refundOrder(p.orderNumber, reason))}
@@ -188,7 +189,7 @@ export function OrderActions(p: Props) {
             </FormField>
             {(s === "paid" || s === "preparing") && (
               <Checkbox
-                label={p.provider === "webpay" && p.hasWebpayToken ? "Reembolsar el pago por Webpay" : "Registrar que debo devolver el dinero a mano"}
+                label={p.refundGateway ? `Reembolsar el pago por ${p.refundGateway}` : "Registrar que debo devolver el dinero a mano"}
                 checked={refundToo}
                 onChange={(e) => setRefundToo(e.target.checked)}
               />

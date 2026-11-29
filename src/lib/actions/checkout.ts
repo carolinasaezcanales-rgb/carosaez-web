@@ -2,15 +2,17 @@
 
 import { cookies, headers } from "next/headers";
 import { after } from "next/server";
-import { isPaymentEnabled } from "@/components/checkout/pricing";
 import { validateCheckout, type CheckoutInput, type FieldErrors } from "@/components/checkout/schema";
 import { formatRut, fullMobile } from "@/lib/chile";
 import { canViewOrder } from "@/server/payments/access";
 import { auditPayment } from "@/server/payments/audit";
-import { isOrderNumber, notifyAdminPendingTransfer, reconcilePendingOrders, startWebpay, type PaymentRedirect } from "@/server/payments/flow";
+import { isOrderNumber, notifyAdminPendingTransfer, notifyOrderPaid, reconcilePendingOrders, startWebpay } from "@/server/payments/flow";
+import { settleOrder, startMercadoPago } from "@/server/payments/mercadopago-flow";
+import { isPaymentOffered, offeredPaymentIds } from "@/server/payments/offered";
 import { codeEligibleSubtotal, priceDiscount, priceLines, priceOrder } from "@/server/payments/pricing";
 import { rateLimit } from "@/server/payments/rate-limit";
-import { LAST_ORDER_COOKIE, lastOrderCookieOptions, signLastOrder } from "@/server/payments/session";
+import { LAST_ORDER_COOKIE, lastOrderCookieOptions, readLastOrder, signLastOrder } from "@/server/payments/session";
+import { MercadoPagoError } from "@/server/payments/mercadopago";
 import { getTransactionStatus, isApproved, WebpayError } from "@/server/payments/webpay";
 import { REF_COOKIE, resolveAttribution } from "@/server/sellers/attribution";
 import { consumeDiscount } from "@/server/repos/discounts";
@@ -22,7 +24,7 @@ export type PlaceOrderResult =
   | {
       ok: true;
       orderNumber: string;
-      /** Con `token`: hay que enviar un formulario POST (`token_ws`) a `url` (Webpay). Sin `token`: navegar a `url`. */
+      /** Con `token`: hay que enviar un formulario POST (`token_ws`) a `url` (Webpay). Sin `token`: navegar a `url` (Mercado Pago o una ruta interna). */
       redirect: { url: string; token?: string };
     }
   | { ok: false; message: string; errors: FieldErrors };
@@ -55,6 +57,28 @@ async function rememberOrder(orderNumber: string) {
 }
 
 const confirmationUrl = (orderNumber: string) => `/checkout/confirmacion?pedido=${orderNumber}`;
+const gatewayName = (provider: Order["payment"]["provider"]) => (provider === "mercadopago" ? "Mercado Pago" : "Webpay");
+
+/**
+ * Pedido anterior de ESTE navegador (cookie firmada) que quedó pendiente en Mercado Pago: la clienta volvió con
+ * «atrás» y está comprando de nuevo. Si en realidad se pagó, se la lleva a su confirmación en vez de cobrarle otra
+ * vez; si no, se cierra (y se caduca su página de pago) para que su stock no bloquee la compra nueva.
+ * Nunca rompe el checkout: ante cualquier duda (Mercado Pago no responde) se sigue con el pedido nuevo.
+ */
+async function settlePreviousMercadoPagoOrder(): Promise<string | null> {
+  try {
+    const previous = readLastOrder((await cookies()).get(LAST_ORDER_COOKIE)?.value);
+    if (!previous) return null;
+    const order = await getOrder(previous);
+    if (!order || order.payment.provider !== "mercadopago" || order.status !== "pending_payment") return null;
+    const settled = await settleOrder(order, { closeIfUnpaid: true, note: "La clienta inició una compra nueva sin pagar este pedido." });
+    if (settled.notify) after(() => notifyOrderPaid(previous));
+    return settled.result === "paid" ? previous : null;
+  } catch (error) {
+    console.error("[checkout] no se pudo revisar el pedido anterior en Mercado Pago", error instanceof Error ? error.message : "");
+    return null;
+  }
+}
 
 /**
  * Señales para la API de Conversiones de Meta (cookies `_fbp`/`_fbc`, IP y navegador). `_fbp` solo existe si la persona
@@ -78,7 +102,8 @@ async function adTrackingSignals(): Promise<Order["adTracking"]> {
 /**
  * Crea el pedido. Trata todo lo que llega del cliente como no confiable: valida con zod, vuelve a
  * cotizar cada línea/descuento/envío en el servidor, reserva stock y, según el medio de pago,
- * crea la transacción en Webpay (devuelve token + url) o deja el pedido a la espera de transferencia.
+ * crea la transacción en Webpay (devuelve token + url), la preferencia en Mercado Pago (devuelve la url de pago)
+ * o deja el pedido a la espera de transferencia. Solo acepta los medios que el servidor ofrece (`offeredPaymentIds`).
  */
 export async function placeOrder(payload: CheckoutInput): Promise<PlaceOrderResult> {
   const limited = rateLimit(`place:${await clientKey()}`, 8, 10 * 60_000);
@@ -91,9 +116,15 @@ export async function placeOrder(payload: CheckoutInput): Promise<PlaceOrderResu
   if (!data) {
     return { ok: false, message: errors.items ?? "Revisa los datos marcados para continuar.", errors };
   }
-  if (!isPaymentEnabled(data.payment)) {
-    return { ok: false, message: "Elige un medio de pago.", errors: { payment: "Este medio de pago no está disponible." } };
+  if (!isPaymentOffered(data.payment)) {
+    const message = offeredPaymentIds().length
+      ? "Ese medio de pago no está disponible en este momento. Elige otro para continuar."
+      : "Por ahora no podemos recibir pagos en línea. Escríbenos y coordinamos tu compra.";
+    return { ok: false, message, errors: { payment: "Este medio de pago no está disponible." } };
   }
+
+  const alreadyPaid = await settlePreviousMercadoPagoOrder();
+  if (alreadyPaid) return { ok: true, orderNumber: alreadyPaid, redirect: { url: confirmationUrl(alreadyPaid) } };
 
   let order: Order;
   try {
@@ -128,7 +159,7 @@ export async function placeOrder(payload: CheckoutInput): Promise<PlaceOrderResu
       total: quote.total,
       giftMessage: optional(data.giftMessage),
       shipment: quote.shipment,
-      payment: { provider: data.payment === "transferencia" ? "transferencia" : "webpay" },
+      payment: { provider: data.payment },
       newsletterOptIn: data.newsletter,
       attribution: await sellerAttribution(),
       adTracking: await adTrackingSignals(),
@@ -158,18 +189,24 @@ export async function placeOrder(payload: CheckoutInput): Promise<PlaceOrderResu
   return beginPayment(order);
 }
 
-/** Crea la transacción Webpay del pedido; si la pasarela falla, el pedido se cierra y se libera el stock. */
+/**
+ * Crea la transacción Webpay o la preferencia de Mercado Pago del pedido; si la pasarela falla, el pedido se
+ * cierra y se libera el stock (igual para ambas).
+ */
 async function beginPayment(order: Order): Promise<PlaceOrderResult> {
+  const provider = order.payment.provider === "mercadopago" ? "mercadopago" : "webpay";
+  const gateway = gatewayName(provider);
   try {
-    const redirect: PaymentRedirect = await startWebpay(order);
+    const redirect: { url: string; token?: string } = provider === "mercadopago" ? await startMercadoPago(order) : await startWebpay(order);
     return { ok: true, orderNumber: order.orderNumber, redirect };
   } catch (error) {
-    console.error("[checkout] no se pudo iniciar Webpay", order.orderNumber, error instanceof WebpayError ? error.message : "");
-    await auditPayment("webpay.create.failed", order.orderNumber);
-    await setOrderStatus(order.orderNumber, "payment_failed", "No se pudo iniciar el pago en Webpay.", "system:webpay").catch(() => undefined);
+    const known = error instanceof WebpayError || error instanceof MercadoPagoError;
+    console.error(`[checkout] no se pudo iniciar ${gateway}`, order.orderNumber, known ? error.message : "");
+    await auditPayment(`${provider}.create.failed`, order.orderNumber);
+    await setOrderStatus(order.orderNumber, "payment_failed", `No se pudo iniciar el pago en ${gateway}.`, `system:${provider}`).catch(() => undefined);
     return {
       ok: false,
-      message: "No pudimos conectar con Webpay. No se realizó ningún cargo; inténtalo de nuevo en unos minutos.",
+      message: `No pudimos conectar con ${gateway}. No se realizó ningún cargo; inténtalo de nuevo en unos minutos.`,
       errors: {},
     };
   }
@@ -179,9 +216,13 @@ export type RetryResult = { ok: true; orderNumber: string; redirect: { url: stri
 
 /**
  * Reintenta el pago de un pedido que no se completó. Solo quien lo creó (cookie firmada) o su dueña logueada.
- * - Si el intento anterior sigue pendiente se reutiliza el pedido (nuevo token Webpay).
+ * - Webpay, intento anterior aún pendiente: se reutiliza el pedido (nuevo token).
+ * - Mercado Pago, intento anterior aún pendiente: se pregunta a Mercado Pago; si ya se pagó va a la confirmación,
+ *   y si no, ese pedido se cierra (su página de pago caduca) y se sigue como un pedido fallido. Así cada pedido
+ *   tiene una sola preferencia y un pago atrasado nunca queda sin dueño.
  * - Si ya estaba cerrado como `payment_failed` (stock liberado) se crea un pedido nuevo con las mismas joyas,
- *   revalidando precios y stock; el fallido queda como registro.
+ *   revalidando precios y stock; el fallido queda como registro. Se paga con el mismo medio si se sigue ofreciendo,
+ *   o con el primero disponible.
  */
 export async function retryPayment(orderNumber: string): Promise<RetryResult> {
   const fail = (message: string): RetryResult => ({ ok: false, message });
@@ -189,10 +230,30 @@ export async function retryPayment(orderNumber: string): Promise<RetryResult> {
   const limited = rateLimit(`retry:${await clientKey()}`, 8, 10 * 60_000);
   if (!limited.ok) return fail("Hiciste varios intentos seguidos. Espera unos minutos y vuelve a intentarlo.");
 
-  const order = await getOrder(orderNumber);
-  if (!order || order.payment.provider !== "webpay" || !(await canViewOrder(order))) return fail("No encontramos ese pedido.");
+  let order = await getOrder(orderNumber);
+  if (!order || (order.payment.provider !== "webpay" && order.payment.provider !== "mercadopago") || !(await canViewOrder(order))) {
+    return fail("No encontramos ese pedido.");
+  }
+  const offered = offeredPaymentIds();
+  const provider = offered.find((id) => id === order?.payment.provider) ?? offered[0];
+  if (!provider) return fail("Por ahora no podemos recibir pagos en línea. Escríbenos y coordinamos tu compra.");
 
   try {
+    if (order.status === "pending_payment" && order.payment.provider === "mercadopago") {
+      // ¿El intento anterior se pagó y aún no lo vimos? Evita cobrar dos veces. Si no, se cierra antes de crear otro.
+      let settled: Awaited<ReturnType<typeof settleOrder>>;
+      try {
+        settled = await settleOrder(order, { closeIfUnpaid: true, note: "La clienta pidió reintentar el pago." });
+      } catch (error) {
+        console.error("[checkout] no se pudo consultar a Mercado Pago antes de reintentar", orderNumber, error instanceof Error ? error.message : "");
+        return fail("No pudimos verificar tu pago anterior con Mercado Pago. Espera unos minutos y vuelve a intentarlo.");
+      }
+      if (settled.notify) after(() => notifyOrderPaid(orderNumber));
+      if (settled.result === "paid") return { ok: true, orderNumber, redirect: { url: confirmationUrl(orderNumber) } };
+      if (settled.result !== "closed") return fail("Estamos verificando tu pago anterior. Espera unos minutos antes de volver a pagar.");
+      order = (await getOrder(orderNumber)) ?? order;
+    }
+
     if (order.status === "pending_payment") {
       // ¿El intento anterior se pagó y aún no lo vimos? Evita cobrar dos veces.
       if (order.payment.token) {
@@ -202,6 +263,8 @@ export async function retryPayment(orderNumber: string): Promise<RetryResult> {
           return { ok: true, orderNumber, redirect: { url: confirmationUrl(orderNumber) } };
         }
       }
+      // Webpay dejó de ofrecerse (p. ej. solo queda Mercado Pago): el intento pendiente no se reutiliza.
+      if (provider !== "webpay") return fail("Este pedido ya no admite pagos con Webpay. Vuelve a tu bolsa para comprar con otro medio de pago.");
       const result = await beginPayment(order);
       return result.ok ? { ok: true, orderNumber, redirect: result.redirect } : fail(result.message);
     }
@@ -227,12 +290,12 @@ export async function retryPayment(orderNumber: string): Promise<RetryResult> {
       total,
       giftMessage: order.giftMessage,
       shipment: order.shipment,
-      payment: { provider: "webpay" },
+      payment: { provider },
       newsletterOptIn: order.newsletterOptIn,
       // Conserva la vendedora del intento anterior; si no tenía, intenta resolverla de nuevo.
       attribution: order.attribution ?? (await sellerAttribution()),
     });
-    await auditPayment("webpay.retry", created.orderNumber, { previous: orderNumber });
+    await auditPayment(`${provider}.retry`, created.orderNumber, { previous: orderNumber });
     await rememberOrder(created.orderNumber);
     const result = await beginPayment(created);
     return result.ok ? { ok: true, orderNumber: created.orderNumber, redirect: result.redirect } : fail(result.message);

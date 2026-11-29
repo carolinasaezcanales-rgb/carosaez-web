@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { paymentMethodsFor } from "@/components/checkout/pricing";
 import { productHref, type Product } from "@/lib/catalog";
 import { getCategories, getProducts, getStoreSettings } from "@/lib/data";
 import { policy } from "@/lib/faq";
@@ -7,6 +8,7 @@ import { guideHref, guides } from "@/lib/guides";
 import { shoppingTitle } from "@/lib/merchant-feed";
 import { absoluteUrl } from "@/lib/seo";
 import { commerce, site } from "@/lib/site";
+import { offeredPaymentIds } from "@/server/payments/offered";
 
 /**
  * /llms.txt (formato llmstxt.org): la tienda resumida en Markdown para asistentes de IA y agentes de compra: qué vende, a qué
@@ -21,6 +23,11 @@ export async function GET() {
   const freeShipping = formatPrice(settings.freeShippingThreshold || commerce.freeShippingThreshold);
   const standard = commerce.shippingMethods.find((method) => method.id === "estandar");
   const shippingPrice = formatPrice(settings.flatShippingPrice || standard?.price || 0);
+  // Los medios de pago que el servidor ofrece hoy (esta ruta corre en cada visita, después de `connection()`).
+  const gateways = paymentMethodsFor(offeredPaymentIds()).map((method) => method.name);
+  const payment = gateways.length
+    ? `Pago con ${new Intl.ListFormat("es", { type: "conjunction" }).format(gateways)} (tarjetas de débito, crédito y prepago).`
+    : "Pago con tarjetas de débito, crédito y prepago.";
 
   // «Kit Aleteo: 3 pares de aros de plata 925 con baño de oro blanco 18k y cristal, tono plateado - Caro Sáez» → lo que va tras los dos puntos.
   const describe = (product: Product) => {
@@ -46,7 +53,7 @@ export async function GET() {
 - Envío estándar a todo Chile: ${shippingPrice}; gratis en compras sobre ${freeShipping}. Preparación de ${policy.preparation}, más 3 a 5 días hábiles de viaje (zonas extremas, hasta ${policy.extremeZonesMaxDays}).
 - Envío express: 24 a 48 horas en la Región Metropolitana, con precio según destino.
 - Cambios en ${commerce.returnDays} días; los aros, por higiene, solo por falla de fabricación. Derecho a retracto de ${policy.withdrawalDays} días (Ley 19.496), con el envío de vuelta a cargo de quien compra. Garantía de ${policy.warrantyMonths} meses.
-- Pago con Webpay Plus (débito y crédito).
+- ${payment}
 - Cada joya llega en caja de regalo, sin precios a la vista.
 - Contacto: ${site.email} · WhatsApp ${site.phone} · Instagram ${site.instagramHandle} · ${site.hours}. Respuesta en ${policy.responseTime}.
 - Las fotos de producto son recreaciones hechas con IA a partir de fotos reales de cada joya.

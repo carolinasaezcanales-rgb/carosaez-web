@@ -2,6 +2,7 @@ import Link from "next/link";
 import { LegalDocument, type LegalSection } from "@/components/content/legal-document";
 import { pageMetadata } from "@/components/content/page-metadata";
 import { PageHeader } from "@/components/ui/page-header";
+import { paymentGatewayNames } from "@/lib/faq";
 import { site } from "@/lib/site";
 
 /*
@@ -16,7 +17,7 @@ export const metadata = pageMetadata({
   path: "/privacidad",
 });
 
-const UPDATED_AT = "30 de octubre de 2026";
+const UPDATED_AT = "29 de noviembre de 2026";
 
 const sections: LegalSection[] = [
   {
@@ -42,7 +43,9 @@ const sections: LegalSection[] = [
           <li><strong>Navegación:</strong> datos técnicos básicos, como tipo de dispositivo, ubicación aproximada y páginas visitadas (ver «Medición de visitas»).</li>
         </ul>
         <p>
-          No almacenamos los datos de tus tarjetas: los pagos se procesan directamente en Webpay Plus (Transbank).
+          No almacenamos los datos de tus tarjetas: los pagos se procesan directamente en la plataforma de pago
+          ({paymentGatewayNames}). Para iniciar el pago le enviamos el monto y el número de tu pedido y, si pagas con
+          Mercado Pago, también tu correo electrónico.
         </p>
       </>
     ),

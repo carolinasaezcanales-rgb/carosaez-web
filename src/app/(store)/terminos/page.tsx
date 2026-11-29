@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { campaignCopy } from "@/components/campaign/copy";
-import { enabledPaymentMethods } from "@/components/checkout/pricing";
 import { LegalDocument, type LegalSection } from "@/components/content/legal-document";
 import { pageMetadata } from "@/components/content/page-metadata";
 import { PageHeader } from "@/components/ui/page-header";
 import { campaigns, describeCampaign } from "@/lib/campaign";
 import { formatPrice } from "@/lib/format";
-import { expressPriceNote, policy } from "@/lib/faq";
+import { expressPriceNote, paymentGatewayNames, policy } from "@/lib/faq";
 import { commerce, site } from "@/lib/site";
 
 /*
@@ -21,9 +20,7 @@ export const metadata = pageMetadata({
   path: "/terminos",
 });
 
-const UPDATED_AT = "8 de noviembre de 2026";
-
-const paymentNames = new Intl.ListFormat("es", { type: "conjunction" }).format(enabledPaymentMethods.map((method) => method.name));
+const UPDATED_AT = "29 de noviembre de 2026";
 
 const sections: LegalSection[] = [
   {
@@ -69,9 +66,9 @@ const sections: LegalSection[] = [
     content: (
       <>
         <p>
-          Aceptamos únicamente {paymentNames}, con tarjetas de débito y crédito. La compra se perfecciona cuando el pago
-          es aprobado y te enviamos el correo de confirmación con el número de tu pedido. No aceptamos transferencias
-          ni pagos en efectivo.
+          Aceptamos pagos con tarjetas de débito, crédito y prepago a través de {paymentGatewayNames}, según el medio
+          disponible al momento de tu compra. La compra se perfecciona cuando el pago es aprobado y te enviamos el
+          correo de confirmación con el número de tu pedido. No aceptamos transferencias ni pagos en efectivo.
         </p>
         <p>
           Los pagos se procesan en plataformas externas y seguras; {site.shortName} no almacena los datos de tus

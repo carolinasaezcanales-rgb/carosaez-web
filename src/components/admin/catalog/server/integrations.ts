@@ -1,6 +1,7 @@
 import { GetAccountCommand, GetEmailIdentityCommand } from "@aws-sdk/client-sesv2";
 import { ses } from "@/server/aws";
 import { serverEnv } from "@/server/env";
+import { offeredPaymentIds } from "@/server/payments/offered";
 import { getShippingStatus } from "@/server/shipping";
 import type { IntegrationStatus } from "../settings-schema";
 
@@ -29,6 +30,7 @@ export async function integrationStatuses(): Promise<IntegrationStatus[]> {
   }
 
   // Webpay
+  const offered = offeredPaymentIds();
   const prodWebpay = serverEnv.webpay.environment === "production";
   out.push({
     id: "webpay",
@@ -37,8 +39,23 @@ export async function integrationStatuses(): Promise<IntegrationStatus[]> {
     value: prodWebpay ? "Producción" : "Integración (pruebas)",
     detail: prodWebpay
       ? serverEnv.webpay.commerceCode && serverEnv.webpay.apiKeySecret ? "Cobra con tarjetas reales." : "Falta el código de comercio o la clave secreta."
-      : "Solo acepta tarjetas de prueba de Transbank: no cobra de verdad.",
+      : `Solo acepta tarjetas de prueba de Transbank: no cobra de verdad.${offered.includes("webpay") ? "" : " El checkout no lo ofrece."}`,
   });
+
+  // Mercado Pago
+  const mercadoPago = offered.includes("mercadopago");
+  out.push({
+    id: "mercadopago",
+    label: "Pagos (Mercado Pago)",
+    state: mercadoPago ? "ok" : "off",
+    value: mercadoPago ? "Activo" : "Sin credencial",
+    detail: mercadoPago
+      ? `Cobra de verdad: tarjetas de crédito, débito y prepago.${serverEnv.mercadopago.webhookSecret ? " Los avisos se validan con firma." : ""}`
+      : "Falta MP_ACCESS_TOKEN: el checkout no lo ofrece.",
+  });
+  if (offered.length === 0) {
+    out.push({ id: "pagos", label: "Pagos en línea", state: "off", value: "Ningún medio disponible", detail: "El checkout avisa que no se puede pagar en línea." });
+  }
 
   // Transportistas
   try {

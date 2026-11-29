@@ -23,6 +23,9 @@ export type PublicOrder = {
     paymentTypeCode?: string;
     installments?: number;
     transactionDate?: string;
+    /** Mercado Pago: N.º de operación y tipo de medio (`credit_card`, `debit_card`, `prepaid_card`, `account_money`). */
+    paymentId?: string;
+    paymentType?: string;
   };
 };
 
@@ -50,6 +53,8 @@ export function toPublicOrder(order: Order, fulfillment?: PublicShipment | null)
       paymentTypeCode: payment.paymentTypeCode,
       installments: payment.installments,
       transactionDate: payment.transactionDate,
+      paymentId: payment.paymentId,
+      paymentType: payment.paymentType,
     },
   };
 }

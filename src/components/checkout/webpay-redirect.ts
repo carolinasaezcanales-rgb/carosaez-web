@@ -1,11 +1,14 @@
 /**
- * Envía al comprador al formulario de pago de Webpay Plus.
- * Según la documentación de Transbank el navegador debe hacer un POST con el campo `token_ws`
- * a la URL que devuelve `create` (un GET con ?token_ws= también funciona, pero el POST es el método oficial).
+ * Envía al comprador a pagar.
+ *  - Webpay Plus (`token`): según la documentación de Transbank el navegador debe hacer un POST con el campo `token_ws`
+ *    a la URL que devuelve `create` (un GET con ?token_ws= también funciona, pero el POST es el método oficial).
+ *  - Mercado Pago (URL absoluta, sin `token`): navegación completa a su página de pago (`init_point`).
+ *  - Ruta interna (confirmación): navegación del router.
  */
 export function goToPayment(redirect: { url: string; token?: string }, navigate: (url: string) => void) {
   if (!redirect.token) {
-    navigate(redirect.url);
+    if (/^https?:\/\//i.test(redirect.url)) window.location.assign(redirect.url);
+    else navigate(redirect.url);
     return;
   }
   const form = document.createElement("form");

@@ -2,9 +2,12 @@
 
 import { z } from "zod";
 import { deliveryEstimate } from "@/components/checkout/delivery";
+import { formatPrice } from "@/lib/format";
 import { auditLog } from "@/server/admin/audit";
 import { requireAdmin } from "@/server/auth/admin";
 import { sendMail } from "@/server/mail";
+import { MercadoPagoError } from "@/server/payments/mercadopago";
+import { refundMercadoPagoOrder } from "@/server/payments/mercadopago-flow";
 import { WebpayError, refund as webpayRefund } from "@/server/payments/webpay";
 import { notifyOrderPaid, reconcilePendingOrders } from "@/server/payments/flow";
 import { canTransition } from "@/server/repos/domain";
@@ -30,7 +33,7 @@ const statusSchema = z.enum([
 ]);
 
 function fail(error: unknown): ActionResult {
-  if (error instanceof RepoError || error instanceof WebpayError) return { ok: false, error: error.message };
+  if (error instanceof RepoError || error instanceof WebpayError || error instanceof MercadoPagoError) return { ok: false, error: error.message };
   if (error instanceof z.ZodError) return { ok: false, error: "Datos inválidos." };
   console.error("[admin-orders]", error instanceof Error ? error.message : "error");
   return { ok: false, error: error instanceof Error ? error.message : "No pudimos completar la acción." };
@@ -52,14 +55,26 @@ async function mailStatus(kind: "order_shipped" | "order_delivered", orderNumber
   return `El estado cambió, pero el correo no salió: ${reason}.`;
 }
 
-/** Devuelve el dinero por Webpay (si corresponde). Lanza si Transbank rechaza. */
-async function refundPayment(order: Order, actor: string): Promise<{ manual: boolean; detail: string }> {
+/** Devuelve el dinero por la pasarela del pedido (Webpay o Mercado Pago), si corresponde. Lanza si la pasarela rechaza. */
+async function refundPayment(order: Order, actor: string): Promise<{ manual: boolean; detail: string; gateway?: string }> {
   if (order.payment.provider === "webpay" && order.payment.token) {
     const r = await webpayRefund(order.payment.token, order.total);
     if (r.responseCode !== 0) throw new WebpayError(`Transbank no aceptó la anulación (código ${r.responseCode}).`, "gateway");
     const kind = r.type === "REVERSED" ? "reversa" : "anulación";
     await auditLog(actor, "order.refund.webpay", "order", order.orderNumber, { type: r.type, amount: r.nullifiedAmount });
-    return { manual: false, detail: `Reembolso por Webpay (${kind}, $${r.nullifiedAmount.toLocaleString("es-CL")})` };
+    return { manual: false, gateway: "Webpay", detail: `Reembolso por Webpay (${kind}, $${r.nullifiedAmount.toLocaleString("es-CL")})` };
+  }
+  if (order.payment.provider === "mercadopago" && order.payment.paymentId) {
+    // Devolución total del pago que pagó el pedido (el dinero vuelve al mismo medio de pago).
+    const paymentId = order.payment.paymentId;
+    const r = await refundMercadoPagoOrder(order);
+    await auditLog(actor, "order.refund.mercadopago", "order", order.orderNumber, { paymentId, refundId: r.id, amount: r.amount, alreadyRefunded: r.alreadyRefunded });
+    const amount = Number.isFinite(r.amount) ? `, ${formatPrice(r.amount)}` : "";
+    return {
+      manual: false,
+      gateway: "Mercado Pago",
+      detail: r.alreadyRefunded ? `El pago ${paymentId} ya estaba devuelto en Mercado Pago` : `Reembolso por Mercado Pago (pago ${paymentId}${amount})`,
+    };
   }
   return { manual: true, detail: "Reembolso manual: devuelve el dinero a la clienta por el mismo medio de pago." };
 }
@@ -111,7 +126,7 @@ export async function refundOrder(orderNumberInput: string, note?: string): Prom
     const text = [note?.trim(), r.detail].filter(Boolean).join(" · ");
     await setOrderStatus(orderNumber, "refunded", text, admin.email);
     await auditLog(admin.email, "order.refunded", "order", orderNumber, { manual: r.manual });
-    return { ok: true, message: r.manual ? "Marcado como reembolsado." : "Reembolso realizado en Webpay.", warning: r.manual ? r.detail : undefined };
+    return { ok: true, message: r.manual ? "Marcado como reembolsado." : `Reembolso realizado en ${r.gateway ?? "la pasarela"}.`, warning: r.manual ? r.detail : undefined };
   } catch (error) {
     return fail(error);
   }
@@ -139,7 +154,7 @@ export async function confirmTransferPaid(orderNumberInput: string, reference?: 
   }
 }
 
-/** Reintenta la verificación de pagos Webpay pendientes con Transbank. */
+/** Reintenta la verificación de los pagos pendientes con Transbank y Mercado Pago. */
 export async function retryWebpayVerification(): Promise<ActionResult> {
   const admin = await requireAdmin();
   try {

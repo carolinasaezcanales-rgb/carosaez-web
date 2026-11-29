@@ -41,6 +41,7 @@ export function adminNewOrder({ order, etaText }: OrderMailData): RenderedMail {
       kv("Fecha", dateCL(order.createdAt)),
       kv("Pago", `${pay.title}${pay.detail ? ` · ${pay.detail}` : ""}`),
       order.payment.authorizationCode ? kv("Autorización", order.payment.authorizationCode) : "",
+      order.payment.provider === "mercadopago" && order.payment.paymentId ? kv("N.º de operación", order.payment.paymentId) : "",
       kv("Envío", `${order.shipment.serviceName || carrierLabel(order)}${etaText ? ` · ${etaText}` : ""}`),
       order.newsletterOptIn ? kv("Newsletter", "Aceptó recibir novedades") : "",
     ].join(""),

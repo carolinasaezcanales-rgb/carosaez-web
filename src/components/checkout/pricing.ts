@@ -26,13 +26,16 @@ export const paymentMethodIds = commerce.paymentMethods.map((method) => method.i
 ];
 
 /**
- * Medios de pago habilitados: SOLO Webpay Plus (decisión de la dueña, 1-nov-2026).
- * Mercado Pago y transferencia bancaria quedan en el código y los tipos, apagados: el checkout no los muestra
- * y `placeOrder` rechaza cualquier otro medio. Para reactivar uno basta con agregar su id aquí.
+ * Qué medios de pago se ofrecen NO se decide aquí: lo decide el servidor según su entorno
+ * (`@/server/payments/offered`: Mercado Pago solo con credenciales, Webpay solo si puede cobrar de verdad), llega al
+ * cliente por el `CatalogProvider` (`useOfferedPayments`) y `placeOrder` rechaza cualquier medio que no esté ofrecido.
  */
-export const ENABLED_PAYMENT_IDS: readonly string[] = ["webpay"];
-export const enabledPaymentMethods = commerce.paymentMethods.filter((method) => ENABLED_PAYMENT_IDS.includes(method.id));
-export const isPaymentEnabled = (id: string) => enabledPaymentMethods.some((method) => method.id === id);
+export type PaymentMethod = (typeof commerce.paymentMethods)[number];
+
+/** Los medios de `ids` con su nombre y descripción, en el orden en que los entrega el servidor. */
+export function paymentMethodsFor(ids: readonly string[]): PaymentMethod[] {
+  return ids.flatMap((id) => commerce.paymentMethods.find((method) => method.id === id) ?? []);
+}
 
 export type OrderItemInput = { slug: string; option?: string; quantity: number };
 
@@ -149,10 +152,6 @@ export function shippingFromRate(rate: CarrierRate): ShippingQuote {
     free: rate.price === 0,
     available: true,
   };
-}
-
-export function getPaymentMethod(id: string) {
-  return commerce.paymentMethods.find((method) => method.id === id);
 }
 
 /** Cotiza el pedido contra el catálogo vigente. */

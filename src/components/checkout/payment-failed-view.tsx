@@ -13,7 +13,8 @@ import { useCheckout } from "@/stores/checkout";
 
 export type FailureReason = "anulado" | "timeout" | "rechazado" | "expirado" | "verificando" | "error";
 
-const copy: Record<FailureReason, { title: React.ReactNode; text: string }> = {
+/** `gateway` = pasarela del pedido («Webpay», «Mercado Pago»); sin pedido a la vista el texto no nombra ninguna. */
+const copy: Record<FailureReason, { title: React.ReactNode; text: string | ((gateway?: string) => string) }> = {
   anulado: {
     title: (
       <>
@@ -36,7 +37,8 @@ const copy: Record<FailureReason, { title: React.ReactNode; text: string }> = {
         No pudimos <em className="text-bronze">procesar</em> el pago
       </>
     ),
-    text: "Tu banco o Webpay rechazó la transacción. No se realizó ningún cargo. Puedes intentarlo con otra tarjeta o medio de pago.",
+    text: (gateway) =>
+      `${gateway ? `Tu banco o ${gateway} rechazó` : "Tu banco o la pasarela de pago rechazó"} la transacción. No se realizó ningún cargo. Puedes intentarlo con otra tarjeta o medio de pago.`,
   },
   expirado: {
     title: (
@@ -64,12 +66,14 @@ const copy: Record<FailureReason, { title: React.ReactNode; text: string }> = {
   },
 };
 
-export function PaymentFailedView({ reason, orderNumber }: { reason: FailureReason; orderNumber?: string }) {
+export function PaymentFailedView({ reason, orderNumber, gateway }: { reason: FailureReason; orderNumber?: string; gateway?: string }) {
   const router = useRouter();
   const setLastOrder = useCheckout((state) => state.setLastOrder);
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
-  const { title, text } = copy[reason];
+  const { title } = copy[reason];
+  const entry = copy[reason].text;
+  const text = typeof entry === "function" ? entry(gateway) : entry;
 
   const retry = () => {
     if (!orderNumber) return;
