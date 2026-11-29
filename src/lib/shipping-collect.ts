@@ -46,6 +46,9 @@ export function collectServiceName(collect: ShippingCollect): string {
   const courier = collectCourierName(collect.courier);
   if (collect.mode === "sucursal") {
     const branch = collect.branch?.trim();
+    // Las sucursales del listado ya empiezan con el courier («Chilexpress Manuel Montt — …»): no se repite.
+    const named = Boolean(courier && branch?.toLowerCase().startsWith(courier.toLowerCase()));
+    if (named) return `${COLLECT_LABEL} · Retiro en sucursal: ${branch}`;
     return `${COLLECT_LABEL} · Retiro en sucursal${courier ? ` ${courier}` : ""}${branch ? `: ${branch}` : ""}`;
   }
   return `${COLLECT_LABEL} · ${courier ? `${courier} a domicilio` : "A domicilio"}`;

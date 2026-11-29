@@ -44,6 +44,10 @@ test("textos: el envío por pagar nunca muestra un monto", () => {
     collectServiceName({ mode: "sucursal", courier: "starken", branch: " Providencia " }),
     "Por pagar (pago en destino) · Retiro en sucursal Starken: Providencia",
   );
+  assert.equal(
+    collectServiceName({ mode: "sucursal", courier: "chilexpress", branch: "Chilexpress Manuel Montt — Avenida Manuel Montt 427, Providencia" }),
+    "Por pagar (pago en destino) · Retiro en sucursal: Chilexpress Manuel Montt — Avenida Manuel Montt 427, Providencia",
+  );
   assert.doesNotMatch(collectServiceName({ mode: "sucursal", courier: "bluex", branch: "Copec Las Condes" }), /\$|\d{3,}/);
 });
 
