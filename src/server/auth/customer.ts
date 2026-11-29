@@ -1,5 +1,8 @@
 /**
- * Cuentas de compradores SIN contraseña (user pool `carosaez-customers`).
+ * Cuentas de compradores SIN contraseña: correo -> código de 6 dígitos (10 min, 5 intentos) -> sesión de 30 días.
+ * Este módulo es la puerta única para el resto de la tienda. Con `DATABASE_URL` (Kilby) cada función delega en
+ * `customer-postgres.ts` (código y sesión propios sobre PostgreSQL, sin Cognito). Sin `DATABASE_URL` rige el camino
+ * original de AWS, que sigue aquí sin cambios (user pool `carosaez-customers`):
  *
  *  - Ingreso solo con OTP: correo -> código de 6 dígitos (10 min, 5 intentos) -> sesión. La cuenta se crea con el primer
  *    OTP verificado. El OTP lo genera y envía la Lambda `carosaez-auth-create` (custom auth de Cognito) y lo verifica
@@ -47,26 +50,18 @@ import {
   seal,
   unseal,
 } from "./customer-shared";
+import * as postgresAuth from "./customer-postgres";
+import type { CustomerSession, OtpRequestResult, OtpVerifyResult } from "./customer-types";
 
-export type CustomerSession = { email: string; sub: string };
+export type { CustomerSession, OtpRequestResult, OtpVerifyResult };
 
-export type OtpRequestResult =
-  | { ok: true; resendIn: number }
-  | { ok: false; code: "invalid_email" | "rate_limited" | "throttled" | "unavailable"; message: string; retryAfter?: number };
-
-export type OtpVerifyResult =
-  | { ok: true; email: string; isNew: boolean }
-  | {
-      ok: false;
-      code: "invalid_format" | "invalid_code" | "expired" | "locked" | "rate_limited" | "unavailable";
-      message: string;
-      attemptsLeft?: number;
-      retryAfter?: number;
-    };
+/** true con PostgreSQL (Kilby): el ingreso no usa Cognito. */
+const isPostgres = () => Boolean(process.env.DATABASE_URL);
 
 const OTP_TABLE = `${serverEnv.tablePrefix}-auth-otp`;
 
 export function isCustomerAuthConfigured() {
+  if (isPostgres()) return postgresAuth.isCustomerAuthConfigured();
   return Boolean(serverEnv.cognito.customerPoolId && serverEnv.cognito.customerClientId);
 }
 
@@ -157,6 +152,7 @@ async function setUnusablePassword(email: string) {
 const GENERIC_UNAVAILABLE = "No pudimos enviar el código en este momento. Inténtalo de nuevo en unos minutos.";
 
 export async function requestOtp(rawEmail: string): Promise<OtpRequestResult> {
+  if (isPostgres()) return postgresAuth.requestOtp(rawEmail);
   const email = normalizeEmail(rawEmail);
   if (!email) return { ok: false, code: "invalid_email", message: "Revisa tu correo, parece incompleto." };
   if (!isCustomerAuthConfigured()) return { ok: false, code: "unavailable", message: GENERIC_UNAVAILABLE };
@@ -212,6 +208,7 @@ export async function requestOtp(rawEmail: string): Promise<OtpRequestResult> {
 /* ——— 2) Verificar OTP ——— */
 
 export async function verifyOtp(rawEmail: string, rawCode: string): Promise<OtpVerifyResult> {
+  if (isPostgres()) return postgresAuth.verifyOtp(rawEmail, rawCode);
   const email = normalizeEmail(rawEmail);
   const code = String(rawCode ?? "").replace(/\s+/g, "");
   if (!email || !/^\d{6}$/.test(code)) {
@@ -345,6 +342,7 @@ const refreshed = (g.__csRefreshed ??= new Map());
  * Memoizada por petición. Llamar solo bajo <Suspense>, en Server Actions o route handlers.
  */
 export const getCustomerSession = cache(async (): Promise<CustomerSession | null> => {
+  if (isPostgres()) return postgresAuth.getCustomerSession();
   if (!isCustomerAuthConfigured()) return null;
   const jar = await cookies();
   // Verificar JWT y vigencias usa el reloj: con Cache Components hay que pasar antes por un acceso dinámico real.
@@ -389,6 +387,7 @@ export async function requireCustomer(next = "/cuenta"): Promise<CustomerSession
 
 /** Cierra la sesión: revoca el refresh token en Cognito y borra todas las cookies. */
 export async function signOut(): Promise<void> {
+  if (isPostgres()) return postgresAuth.signOut();
   const jar = await cookies();
   const sealed = unseal<{ rt: string }>(jar.get(CUSTOMER_SESSION_COOKIE)?.value);
   if (sealed?.rt && isCustomerAuthConfigured()) {
@@ -402,8 +401,9 @@ export async function signOut(): Promise<void> {
   for (const name of [CUSTOMER_SESSION_COOKIE, CUSTOMER_ID_COOKIE, CUSTOMER_OTP_COOKIE]) jar.delete(name);
 }
 
-/** Elimina al usuario del pool (la ficha y los pedidos se gestionan en la acción que llama a esto). */
-export async function deleteCognitoUser(email: string) {
+/** Elimina el acceso de la cuenta: el usuario del pool o, con PostgreSQL, su código pendiente (la ficha y los pedidos se gestionan en la acción que llama a esto). */
+export async function deleteCustomerLogin(email: string) {
+  if (isPostgres()) return postgresAuth.deleteCustomerLogin(email);
   await cognito().send(new AdminDeleteUserCommand({ UserPoolId: serverEnv.cognito.customerPoolId, Username: email }));
   knownUsers.delete(email);
 }

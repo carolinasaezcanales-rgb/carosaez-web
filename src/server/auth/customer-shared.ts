@@ -2,20 +2,23 @@
  * Constantes y utilidades de la sesión de compradores que no dependen de `next/headers`
  * (se pueden importar desde acciones, route handlers y pruebas). Sin estado.
  */
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { serverEnv } from "@/server/env";
 
-/** Sesión sellada (AES-256-GCM): { sub, email, rt (refresh token) }. 30 días. */
+/**
+ * Sesión del comprador, 30 días. Con PostgreSQL es un token firmado (HMAC-SHA256) con el correo y el vencimiento
+ * (`signSessionToken`); con Cognito es un sobre sellado (AES-256-GCM) con { sub, email, rt (refresh token) }.
+ */
 export const CUSTOMER_SESSION_COOKIE = "cs_session";
-/** ID token de Cognito (JWT firmado), httpOnly. Dura lo que el token (1 h; se renueva con el refresh token). */
+/** Solo Cognito: ID token (JWT firmado), httpOnly. Dura lo que el token (1 h; se renueva con el refresh token). */
 export const CUSTOMER_ID_COOKIE = "cs_at";
-/** Desafío OTP en curso (sellado): correo + sesión de Cognito. 10 min. */
+/** Desafío OTP en curso (sellado): correo + identificador del código pedido (o la sesión de Cognito). 10 min. */
 export const CUSTOMER_OTP_COOKIE = "cs_otp";
 
 export const CUSTOMER_SESSION_SECONDS = 60 * 60 * 24 * 30;
 export const OTP_TTL_SECONDS = 10 * 60;
 export const OTP_MAX_ATTEMPTS = 5;
-/** Espera mínima entre dos envíos de código (la Lambda reutiliza el código si se pide antes de 30 s). */
+/** Espera que muestra la interfaz antes de ofrecer «Reenviar código». */
 export const OTP_RESEND_SECONDS = 35;
 
 export const cookieBase = {
@@ -25,15 +28,25 @@ export const cookieBase = {
   path: "/",
 };
 
-let key: Buffer | undefined;
-function sealKey() {
-  if (key) return key;
-  if (!serverEnv.sessionSecret || serverEnv.sessionSecret.length < 16) {
-    throw new Error("SESSION_SECRET no está configurado (mínimo 16 caracteres).");
-  }
-  key = Buffer.from(hkdfSync("sha256", serverEnv.sessionSecret, "carosaez", "customer-session-v1", 32));
+/** true si hay un SESSION_SECRET utilizable (sin él no se firman sesiones ni códigos). */
+export const hasSessionSecret = (secret: string = serverEnv.sessionSecret) => typeof secret === "string" && secret.length >= 16;
+
+/**
+ * Llave de 32 bytes derivada de SESSION_SECRET con HKDF-SHA256. Cada uso tiene su propia `info`, así una llave
+ * nunca sirve para otro fin (un desafío de código no puede pasar por una sesión, ni al revés).
+ */
+const derived = new Map<string, Buffer>();
+export function deriveKey(info: string, secret: string = serverEnv.sessionSecret): Buffer {
+  if (!hasSessionSecret(secret)) throw new Error("SESSION_SECRET no está configurado (mínimo 16 caracteres).");
+  const make = () => Buffer.from(hkdfSync("sha256", secret, "carosaez", info, 32));
+  // Solo se memoriza la llave del secreto del servidor (las pruebas pasan otros secretos).
+  if (secret !== serverEnv.sessionSecret) return make();
+  let key = derived.get(info);
+  if (!key) derived.set(info, (key = make()));
   return key;
 }
+
+const sealKey = () => deriveKey("customer-session-v1");
 
 /** Cifra y autentica un objeto JSON (AES-256-GCM). Resultado: base64url(iv | tag | ciphertext). */
 export function seal(payload: Record<string, unknown>, ttlSeconds: number): string {
@@ -66,7 +79,54 @@ export function normalizeEmail(value: unknown): string | null {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? email : null;
 }
 
-/** Límite en memoria por proceso (ventana fija). Suficiente para una sola instancia; la Lambda impone el límite duro. */
+/* ——— Token de sesión firmado (PostgreSQL) ——— */
+
+const SESSION_TOKEN_VERSION = "v1";
+const sessionKey = (secret?: string) => deriveKey("customer-session-token-v1", secret);
+const signSession = (body: string, secret?: string) =>
+  createHmac("sha256", sessionKey(secret)).update(`cs-session:${SESSION_TOKEN_VERSION}.${body}`).digest();
+
+export type SessionToken = { email: string; iat: number; exp: number };
+
+/**
+ * Sesión del comprador: `v1.<base64url(JSON{e,iat,exp})>.<base64url(HMAC-SHA256)>`. Mismo esquema que la cookie
+ * `cs_last_order` (payments/session.ts): carga útil + vencimiento + firma con SESSION_SECRET, aquí con una llave
+ * derivada solo para este fin. No guarda nada más que el correo y dos fechas (en segundos).
+ */
+export function signSessionToken(email: string, now: number = Date.now(), secret?: string): string {
+  const normalized = normalizeEmail(email);
+  if (!normalized) throw new Error("Correo inválido para la sesión.");
+  const iat = Math.floor(now / 1000);
+  const body = Buffer.from(JSON.stringify({ e: normalized, iat, exp: iat + CUSTOMER_SESSION_SECONDS }), "utf8").toString("base64url");
+  return `${SESSION_TOKEN_VERSION}.${body}.${signSession(body, secret).toString("base64url")}`;
+}
+
+/** Devuelve la sesión si la firma es válida y no venció; null si falta, fue alterada, venció o no es de este tipo. */
+export function readSessionToken(value: string | undefined | null, now: number = Date.now(), secret?: string): SessionToken | null {
+  if (!value || value.length > 1024) return null;
+  const parts = value.split(".");
+  if (parts.length !== 3 || parts[0] !== SESSION_TOKEN_VERSION) return null;
+  const [, body, signature] = parts;
+  try {
+    const given = Buffer.from(signature, "base64url");
+    const expected = signSession(body, secret);
+    // La firma se compara en tiempo constante y ANTES de interpretar el contenido.
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+    if (given.toString("base64url") !== signature) return null; // solo la forma canónica
+    const parsed = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { e?: unknown; iat?: unknown; exp?: unknown };
+    const email = normalizeEmail(parsed.e);
+    const { iat, exp } = parsed;
+    if (!email || email !== parsed.e) return null;
+    if (typeof iat !== "number" || typeof exp !== "number" || !Number.isInteger(iat) || !Number.isInteger(exp)) return null;
+    const nowSec = Math.floor(now / 1000);
+    if (exp <= nowSec || exp - iat > CUSTOMER_SESSION_SECONDS || iat > nowSec + 60) return null;
+    return { email, iat, exp };
+  } catch {
+    return null;
+  }
+}
+
+/** Límite en memoria por proceso (ventana fija). Suficiente para una sola instancia. */
 type Bucket = { count: number; resetAt: number };
 const g = globalThis as unknown as { __csCustomerRate?: Map<string, Bucket> };
 const buckets = (g.__csCustomerRate ??= new Map<string, Bucket>());
