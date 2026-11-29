@@ -4,12 +4,10 @@
  * Server Actions de la cuenta del comprador. Next valida el origen de cada acción (CSRF); además todas exigen sesión
  * (salvo solicitar/verificar OTP) y validan con zod. Los datos personales solo se leen/escriben para el correo de la sesión.
  */
-import { DeleteCommand } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
 import { formatMobile, formatRut, isComunaOf, isRegionId, isValidMobile, isValidRut } from "@/lib/chile";
-import { ddb, table } from "@/server/aws";
 import {
-  deleteCognitoUser,
+  deleteCustomerLogin,
   getCustomerSession,
   requestOtp,
   signOut,
@@ -18,7 +16,7 @@ import {
   type OtpVerifyResult,
 } from "@/server/auth/customer";
 import type { ActionResult, CustomerProfile, SavedAddress } from "@/server/auth/customer-types";
-import { getCustomer, removeAddress, saveAddress, upsertCustomer } from "@/server/repos/customers";
+import { deleteCustomer, getCustomer, removeAddress, saveAddress, upsertCustomer } from "@/server/repos/customers";
 import { getSubscriber, subscribe, unsubscribeByToken } from "@/server/repos/subscribers";
 import type { Customer } from "@/server/types";
 
@@ -167,12 +165,12 @@ export async function deleteAccountAction(input: { confirm: string }): Promise<A
   // Los pedidos se conservan (obligación tributaria); se borra la ficha, la suscripción y el usuario de acceso.
   const subscriber = await getSubscriber(session.email);
   if (subscriber?.status === "subscribed") await unsubscribeByToken(subscriber.unsubscribeToken);
-  await ddb().send(new DeleteCommand({ TableName: table("customers"), Key: { email: session.email } }));
+  await deleteCustomer(session.email);
   await signOut();
   try {
-    await deleteCognitoUser(session.email);
+    await deleteCustomerLogin(session.email);
   } catch (error) {
-    console.error("[auth] no se pudo eliminar el usuario de Cognito:", (error as { name?: string })?.name);
+    console.error("[auth] no se pudo eliminar el acceso de la cuenta:", (error as { name?: string })?.name);
   }
   return { ok: true };
 }

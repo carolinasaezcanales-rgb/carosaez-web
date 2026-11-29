@@ -1,8 +1,12 @@
 /**
  * Envío por Amazon SES (SESv2, contenido Simple HTML + texto).
  * - En local solo sale hacia `serverEnv.mail.localAllowlist`; el resto se registra como "blocked".
- * - Cada envío queda en carosaez-mail-log (un fallo del log nunca bloquea el envío).
+ * - Cada envío queda en el registro de correos (`store.mail_log` / carosaez-mail-log); un fallo del registro nunca
+ *   bloquea el envío. El asunto de los correos con código de acceso se guarda SIN el código.
  * - Newsletter: cabeceras List-Unsubscribe / List-Unsubscribe-Post (baja en un clic).
+ * - `sendMail` no consulta la lista de bajas: quien envía marketing filtra antes (campañas, bolsa abandonada). Así un
+ *   correo transaccional o de seguridad (código de acceso, pedido) nunca queda bloqueado por una baja del newsletter.
+ * - Los registros de consola nunca llevan el correo completo de la destinataria.
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -10,6 +14,7 @@ import { SendEmailCommand, type Attachment, type MessageHeader } from "@aws-sdk/
 import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, ses, table } from "@/server/aws";
 import { serverEnv } from "@/server/env";
+import { maskCodes, maskEmail, scrubEmails } from "@/server/redact";
 import { mailLog } from "@/server/repos/mail-log";
 import type { MailKind } from "@/server/types";
 import { assetBase } from "./engine";
@@ -20,6 +25,10 @@ import { campaignToContent } from "./campaign";
 import type { MailOptions, RenderedMail, SendResult } from "./types";
 
 const MARKETING: MailKind[] = ["newsletter_welcome", "newsletter_campaign", "cart_recovery"];
+/** Correos cuyo asunto lleva un código de acceso: en el registro se guarda con el código tachado. */
+const SECRET_SUBJECT: MailKind[] = ["otp", "seller_otp"];
+/** Asunto tal como se guarda en el registro de correos (nunca con un código de acceso). */
+const loggedSubject = (kind: MailKind, subject: string) => (SECRET_SUBJECT.includes(kind) ? maskCodes(subject) : subject);
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -110,10 +119,11 @@ export async function sendMail(kind: MailKind, to: string, data: unknown, opts: 
     return { ok: false, error: message };
   }
   const meta = { ...(opts.tags ?? {}), ...(opts.campaignId ? { campaignId: opts.campaignId } : {}) };
+  const subject = loggedSubject(kind, rendered.subject);
 
   if (!serverEnv.isProduction && !opts.skipAllowlist && !isLocalAllowed(recipient)) {
-    console.info(`[mail] bloqueado en local: ${kind} → ${recipient} (fuera de MAIL_LOCAL_ALLOWLIST)`);
-    await writeLog({ to: recipient, kind, subject: rendered.subject, status: "blocked", meta });
+    console.info(`[mail] bloqueado en local: ${kind} → ${maskEmail(recipient)} (fuera de MAIL_LOCAL_ALLOWLIST)`);
+    await writeLog({ to: recipient, kind, subject, status: "blocked", meta });
     return { ok: true, blocked: true };
   }
 
@@ -155,13 +165,16 @@ export async function sendMail(kind: MailKind, to: string, data: unknown, opts: 
         }),
       ),
     );
-    await writeLog({ to: recipient, kind, subject: rendered.subject, status: "sent", messageId: out.MessageId, meta });
+    await writeLog({ to: recipient, kind, subject, status: "sent", messageId: out.MessageId, meta });
     return { ok: true, id: out.MessageId };
   } catch (error) {
     const message = (error as Error).message || "Error desconocido de SES";
-    console.error(`[mail] fallo al enviar ${kind} a ${recipient}:`, message);
-    await writeLog({ to: recipient, kind, subject: rendered.subject, status: "failed", error: message, meta });
-    return { ok: false, error: message };
+    // SES a veces repite la dirección en su mensaje: el detalle completo queda en el registro de correos (que ya
+    // guarda a quién iba), pero ni la consola ni quien llama (que suele registrarlo) reciben el correo completo.
+    const safe = scrubEmails(message);
+    console.error(`[mail] fallo al enviar ${kind} a ${maskEmail(recipient)}:`, safe);
+    await writeLog({ to: recipient, kind, subject, status: "failed", error: message, meta });
+    return { ok: false, error: safe };
   }
 }
 

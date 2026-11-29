@@ -1,6 +1,9 @@
 /**
- * Clientes AWS singleton. Local usa el perfil de AWS_PROFILE (neuramorphic);
- * en la instancia EC2 usa el rol carosaez-ec2-role. Solo servidor.
+ * Clientes AWS singleton. Solo servidor. Ningún cliente fija credenciales: las resuelve la cadena por defecto del SDK.
+ *  - Kilby (PostgreSQL): solo se usa SES, con las variables estándar AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (una
+ *    llave que solo envía correo) y AWS_EC2_METADATA_DISABLED=true. NO definir AWS_PROFILE allí: si existe, el SDK
+ *    ignora esas dos variables y busca un perfil en disco.
+ *  - Local: el perfil de AWS_PROFILE (neuramorphic). EC2 original: el rol carosaez-ec2-role.
  */
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
