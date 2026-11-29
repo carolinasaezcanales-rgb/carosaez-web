@@ -45,8 +45,8 @@ export const serverEnv = {
     testCode: read("META_CAPI_TEST_CODE"),
   },
 
-  /** CDN de la tienda (`https://cdn.carosaez.cl`); vacío = todo sale del propio sitio. Ver `next.config.ts`. */
-  cdnUrl: read("CDN_URL").trim().replace(/\/+$/, ""),
+  /** CDN de la tienda (`https://cdn.carosaez.cl`); vacío = todo sale del propio sitio. Lo decide `next.config.ts` al construir. */
+  cdnUrl: (process.env.NEXT_PUBLIC_CDN_URL ?? "").trim().replace(/\/+$/, ""),
 
   media: {
     bucket: read("MEDIA_BUCKET"),

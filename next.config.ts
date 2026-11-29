@@ -29,15 +29,22 @@ function mediaPatterns(): RemotePattern[] {
 }
 
 /**
- * CDN de la tienda (CloudFront con esta misma app como origen): `CDN_URL=https://cdn.carosaez.cl`.
- * Con la variable puesta AL CONSTRUIR, el JavaScript, el CSS, las fuentes y las fotos optimizadas se piden al
- * CDN (nodo en Santiago) en vez de al servidor. Sin ella (local, o para volver atrás) todo sale del propio sitio.
+ * CDN de la tienda: CloudFront en cdn.carosaez.cl, con esta misma app como origen (nodo en Santiago).
+ * El JavaScript, el CSS, las fuentes, las fotos optimizadas y los videos se piden al CDN en vez de al servidor.
+ *
+ * Va encendido por defecto en toda construcción de producción (`next build`), porque la dirección queda grabada
+ * al construir y Kilby no entrega variables propias a esa etapa. `next dev` nunca lo usa.
+ * Para una construcción local de prueba sin CDN: `CDN_URL= next build` (y lo mismo en `next start`).
+ * Para apagarlo en producción: cambiar el valor por defecto aquí a "" y desplegar.
  */
-const CDN_URL = (process.env.CDN_URL ?? "").trim().replace(/\/+$/, "");
+const CDN_DEFAULT = process.env.NODE_ENV === "production" ? "https://cdn.carosaez.cl" : "";
+const CDN_URL = (process.env.CDN_URL ?? CDN_DEFAULT).trim().replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
   /* config options here */
   ...(CDN_URL ? { assetPrefix: CDN_URL } : {}),
+  // La misma dirección para el código de la app (videos de la portada): queda grabada al construir.
+  env: { NEXT_PUBLIC_CDN_URL: CDN_URL },
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
