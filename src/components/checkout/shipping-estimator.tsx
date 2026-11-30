@@ -9,14 +9,14 @@ import { usePersistHydrated } from "@/hooks/use-persist-hydrated";
 import { getRegion, regions } from "@/lib/chile";
 import { formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useCart } from "@/stores/cart";
+import { useCart, useSellableItems } from "@/stores/cart";
 import { useCheckout, useCheckoutHydrated } from "@/stores/checkout";
 import { useShippingEstimate } from "@/stores/shipping";
 import type { CarrierRate } from "@/server/types";
 
 /** Opciones de la bolsa convertidas al formato de la API. */
 function useQuoteItems(): QuoteItem[] {
-  const items = useCart((state) => state.items);
+  const items = useSellableItems();
   return items.map(({ slug, option, quantity }) => ({ slug, option, quantity }));
 }
 

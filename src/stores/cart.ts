@@ -1,9 +1,11 @@
+import { useMemo } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { useCatalog } from "@/components/catalog-provider";
 import { optionStock, type Product } from "@/lib/catalog";
 import { GIFT_MESSAGE_MAX } from "@/components/cart/gift";
 import { commerce } from "@/lib/site";
+import { resolveLines, sellableItems } from "./cart-rules";
 
 export type CartItem = {
   /** Identificador de la línea: `slug` o `slug::opción`. */
@@ -74,15 +76,13 @@ export const useCart = create<CartState>()(
   ),
 );
 
-/**
- * Resuelve las líneas del carrito contra el catálogo (precios siempre vigentes).
- * Los productos que ya no se venden (ocultos, archivados o inexistentes) se omiten.
- */
-export function resolveLines(items: CartItem[], lookup: ReadonlyMap<string, Product>): CartLine[] {
-  return items.flatMap((item) => {
-    const product = lookup.get(item.slug);
-    return product ? [{ ...item, product, lineTotal: product.price * item.quantity }] : [];
-  });
+export { resolveLines, sellableItems };
+
+/** `sellableItems` de la bolsa actual. Lo que se cotiza, se estima y se paga sale de aquí, nunca de `state.items`. */
+export function useSellableItems(): CartItem[] {
+  const items = useCart((state) => state.items);
+  const { bySlug } = useCatalog();
+  return useMemo(() => sellableItems(items, bySlug), [items, bySlug]);
 }
 
 /** Unidades que se pueden pedir de una línea (tope por stock real de su opción y por pedido). */

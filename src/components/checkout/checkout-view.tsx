@@ -14,7 +14,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { usePersistHydrated } from "@/hooks/use-persist-hydrated";
 import { TrackOnMount } from "@/components/analytics/track-on-mount";
 import { pluralize } from "@/lib/format";
-import { useCart } from "@/stores/cart";
+import { useCart, useSellableItems } from "@/stores/cart";
 import { useCheckout, useCheckoutHydrated } from "@/stores/checkout";
 
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -23,7 +23,7 @@ export function CheckoutView() {
   const cartHydrated = usePersistHydrated(useCart);
   const checkoutHydrated = useCheckoutHydrated();
   const { products, campaign } = useCatalog();
-  const items = useCart((state) => state.items);
+  const items = useSellableItems();
   const draft = useCheckout((state) => state.draft);
   const lastOrderNumber = useCheckout((state) => state.lastOrderNumber);
   const [serverErrors, setServerErrors] = useState<FieldErrors>({});

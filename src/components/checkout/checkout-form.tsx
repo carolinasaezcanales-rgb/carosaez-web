@@ -33,7 +33,7 @@ import { formatMobile, formatRut, getRegion, regions } from "@/lib/chile";
 import { formatPrice } from "@/lib/format";
 import { chilexpressCollectEstimate, COLLECT_LABEL, collectServiceName, type CollectCourier, type CollectMode } from "@/lib/shipping-collect";
 import { cn } from "@/lib/utils";
-import { useCart } from "@/stores/cart";
+import { useCart, useSellableItems } from "@/stores/cart";
 import { useCheckout, type CheckoutDraft } from "@/stores/checkout";
 
 /** Los pasos del checkout, en orden. Cada campo pertenece a uno: ahí se lleva a la clienta si tiene un error. */
@@ -140,7 +140,7 @@ export function CheckoutForm({
   const draft = useCheckout((state) => state.draft);
   const updateDraft = useCheckout((state) => state.updateDraft);
   const setLastOrder = useCheckout((state) => state.setLastOrder);
-  const items = useCart((state) => state.items);
+  const items = useSellableItems();
   const giftMessage = useCart((state) => state.giftMessage);
 
   const [touched, setTouched] = useState<Partial<Record<CheckoutField, boolean>>>({});
