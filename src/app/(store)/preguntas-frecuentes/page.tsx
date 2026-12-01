@@ -13,7 +13,7 @@ export const metadata = pageMetadata({
     "Resolvemos tus dudas sobre pedidos, medios de pago, envíos a todo Chile, cambios y devoluciones, materiales, cuidados y regalos.",
   path: "/preguntas-frecuentes",
   image: photos.editorialPackaging,
-  imageAlt: "Caja de regalo Caro Sáez con banda kraft",
+  imageAlt: "Caja Caro Sáez: funda marfil con el logo en dorado y sobre de gamuza",
 });
 
 export default function FaqPage() {

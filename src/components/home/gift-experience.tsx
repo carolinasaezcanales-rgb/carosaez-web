@@ -11,9 +11,9 @@ import { photos } from "@/lib/images";
 import { commerce } from "@/lib/site";
 
 const details = [
-  "Caja firma con banda kraft y foil cobre",
+  "Caja firma marfil con nuestro logo en dorado",
   "Tarjeta dedicatoria con tu mensaje escrito a mano",
-  "Bolsita protectora para guardarla",
+  "Sobre de gamuza con nuestro sello, para guardarla",
   `Envío gratis sobre ${formatPrice(commerce.freeShippingThreshold)}`,
 ];
 
@@ -28,7 +28,7 @@ export function GiftExperience() {
           sizes="100vw"
           strength={5}
           className="aspect-[4/3] w-full sm:aspect-[16/9] lg:aspect-auto lg:size-full"
-          imageClassName="object-[0%_50%]"
+          imageClassName="object-[72%_50%]"
         />
         <div
           aria-hidden

@@ -12,16 +12,16 @@ import { cn } from "@/lib/utils";
 const large = "(min-width: 1472px) 480px, (min-width: 768px) 32vw, 66vw";
 const small = "(min-width: 1472px) 240px, (min-width: 768px) 16vw, 33vw";
 const tiles = [
-  { span: "col-span-2 row-span-2", sizes: large, alt: "Manos abriendo la caja de regalo Caro Sáez Joyas, con su banda kraft, y el collar de corazón de cristal champagne dentro" },
-  { span: "", sizes: small, alt: "Tarjeta dedicatoria abierta con la dedicatoria «Para Martina, por cada momento que brillamos juntas.» y el collar de corazón" },
-  { span: "", sizes: small, alt: "Caja de regalo Caro Sáez Joyas cerrada, con su banda kraft, sobre lino y una ramita de olivo" },
+  { span: "col-span-2 row-span-2", sizes: large, alt: "Manos sacando el cajón de la caja Caro Sáez Joyas, con el sobre de gamuza dentro sobre terciopelo negro" },
+  { span: "", sizes: small, alt: "Sobre de gamuza Caro Sáez con el logo grabado, junto a la caja marfil con el logo en dorado" },
+  { span: "", sizes: small, alt: "Caja Caro Sáez Joyas cerrada, con su cinta de raso, junto al sobre de gamuza sobre lino y una ramita de olivo" },
   {
     span: "md:col-span-2 md:row-span-2",
     sizes: "(min-width: 1472px) 480px, (min-width: 768px) 32vw, 33vw",
-    alt: "Mujer con aros dorados de argolla y gota sosteniendo la caja de regalo Caro Sáez Joyas",
+    alt: "Mujer con aros dorados de argolla y gota sosteniendo la caja Caro Sáez Joyas, con el logo en dorado",
   },
-  { span: "", sizes: small, alt: "Caja de envío kraft junto a la caja de regalo con la banda Caro Sáez Joyas" },
-  { span: "", sizes: small, alt: "Kit de tres pares de aros en la caja abierta, con una tarjeta dedicatoria atada con cinta de lino" },
+  { span: "", sizes: small, alt: "Dos cajas Caro Sáez Joyas apiladas y un sobre de gamuza, sobre lino junto a la ventana" },
+  { span: "", sizes: small, alt: "Kit Tres Auroras: tres pares de aros de cristal sobre el terciopelo del cajón, junto a la caja y su sobre de gamuza" },
 ];
 
 /** Comunidad de Instagram: mosaico de fotos de marca. */

@@ -1,4 +1,5 @@
 import { ArrowRight, Gift, ShoppingBag, Truck } from "lucide-react";
+import Image from "next/image";
 import { Sparkle } from "@/components/brand/sparkle";
 import { CAMPAIGN_CATALOG_ID } from "@/components/campaign/campaign-banner";
 import { CampaignTimer } from "@/components/campaign/campaign-timer";
@@ -8,6 +9,36 @@ import { ButtonLink } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import type { PublicCampaign } from "@/lib/campaign";
 import { formatPrice } from "@/lib/format";
+import { photos } from "@/lib/images";
+
+/**
+ * La caja oficial Caro Sáez (funda con el logo en dorado, cajón con terciopelo y sobre de gamuza) como imagen de la
+ * portada. Un solo elemento para todas las pantallas: en escritorio ocupa la mitad derecha, a toda la altura, y se
+ * funde con el fondo oscuro hacia el mensaje; en teléfono y tablet va debajo del mensaje (que sigue viéndose completo,
+ * con su botón, sin deslizar).
+ */
+function BoxShowcase() {
+  return (
+    <figure className="relative aspect-[4/5] w-full overflow-hidden sm:aspect-[16/11] lg:absolute lg:inset-y-0 lg:right-0 lg:aspect-auto lg:w-[46vw]">
+      <Image
+        src={photos.heroCaja}
+        alt="La caja Caro Sáez: funda marfil con el logo en dorado, el cajón abierto con el Collar Corazón de Miel sobre terciopelo negro y el sobre de gamuza al lado"
+        fill
+        placeholder="blur"
+        loading="eager"
+        fetchPriority="high"
+        sizes="(min-width: 1024px) 46vw, 100vw"
+        className="object-cover object-[50%_42%]"
+      />
+      {/* Fundido hacia el mensaje: a la izquierda en escritorio, arriba en teléfono. */}
+      <div aria-hidden className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-[#1e1813] to-transparent lg:inset-y-0 lg:right-auto lg:h-auto lg:w-[34%] lg:bg-gradient-to-r lg:from-[#201a15] lg:via-[#201a15]/55" />
+      <figcaption className="absolute bottom-5 left-5 flex items-center gap-2.5 text-[0.5625rem] tracking-[0.28em] text-cream/85 uppercase sm:bottom-7 sm:left-7 lg:left-[24%]">
+        <Sparkle aria-hidden className="size-2.5 text-gold" />
+        Así llega tu joya
+      </figcaption>
+    </figure>
+  );
+}
 
 /**
  * Portada de campaña (Black Friday): reemplaza a la portada habitual mientras la campaña está vigente.
@@ -24,10 +55,13 @@ export function CampaignHero({
   scenes,
   freeShippingThreshold,
   heading = "Joyas de acero quirúrgico y plata 925",
+  showcase = "caja",
 }: {
   campaign: PublicCampaign;
   scenes: HeroScene[];
   freeShippingThreshold: number;
+  /** Qué acompaña al mensaje: la caja oficial (por defecto) o las escenas con modelo de la portada habitual. */
+  showcase?: "caja" | "escenas";
   /** Texto del H1 (la línea pequeña sobre el titular). La portada conserva el de la tienda; la página de la campaña usa el suyo. */
   heading?: string;
 }) {
@@ -35,7 +69,7 @@ export function CampaignHero({
   const [first, ...rest] = campaign.name.split(" ");
   const trust = [
     { icon: ShoppingBag, label: "La rebaja se aplica sola en tu bolsa" },
-    { icon: Gift, label: "Caja de regalo" },
+    { icon: Gift, label: "En su caja Caro Sáez" },
     { icon: Truck, label: `Envío gratis sobre ${formatPrice(freeShippingThreshold)}` },
   ];
 
@@ -122,9 +156,9 @@ export function CampaignHero({
         </div>
       </Container>
 
-      {/* La foto y el video de la modelo van solo en escritorio (al lado del mensaje). En teléfono y tablet la portada
-          es el mensaje de la campaña y nada más: ni se muestran ni se descargan. */}
-      {scenes.length > 0 && (
+      {showcase === "caja" && <BoxShowcase />}
+      {/* Escenas con modelo: solo en escritorio (al lado del mensaje). En teléfono y tablet ni se muestran ni se descargan. */}
+      {showcase === "escenas" && scenes.length > 0 && (
         <HeroMedia scenes={scenes} desktopOnly className="max-lg:hidden lg:absolute lg:inset-y-0 lg:right-0 lg:w-[46vw]" />
       )}
     </section>

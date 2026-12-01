@@ -155,11 +155,11 @@ export default function ShippingPage() {
               <Parallax strength={6} className="aspect-[4/3] rounded-[3px] bg-sand">
                 <Image
                   src={photos.editorialPackaging}
-                  alt="Caja firma Caro Sáez con banda kraft, lista para el envío"
+                  alt="Caja firma Caro Sáez, funda marfil con el logo en dorado, lista para el envío"
                   fill
                   placeholder="blur"
                   sizes="(min-width: 1472px) 560px, (min-width: 1024px) 38vw, 92vw"
-                  className="object-cover"
+                  className="object-cover object-[75%_50%]"
                 />
               </Parallax>
             </Reveal>

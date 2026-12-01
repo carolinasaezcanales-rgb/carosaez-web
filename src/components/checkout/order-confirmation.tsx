@@ -112,7 +112,7 @@ function Confirmation({ order, bank, offerAccount }: { order: PublicOrder; bank:
       ]
     : [
         { title: "Confirmación", text: `Te enviamos el detalle a ${order.customer.email}.` },
-        { title: "Preparación con cariño", text: "Envolvemos cada joya en su caja firma, con banda kraft y tarjeta." },
+        { title: "Preparación con cariño", text: "Guardamos tu joya en su sobre de gamuza, dentro de nuestra caja firma." },
         { title: "En camino", text: deliveryEstimate(order.shipment) },
         { title: "Entregada", text: "Ábrela con calma y disfrútala." },
       ];

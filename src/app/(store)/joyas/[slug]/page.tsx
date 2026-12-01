@@ -99,9 +99,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
       : [
           {
             image: photos.editorialPackaging,
-            alt: "Caja de regalo Caro Sáez con banda kraft, así llega cada joya",
+            alt: "Caja Caro Sáez, funda marfil con el logo en dorado y sobre de gamuza: así llega cada joya",
             caption: { eyebrow: "Así llega tu joya", title: "En nuestra caja firma, lista para regalar." },
-            focus: "18% 40%",
+            focus: "72% 50%",
           },
         ]),
   ];

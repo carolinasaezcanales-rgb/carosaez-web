@@ -99,13 +99,13 @@ const process: ProcessStep[] = [
   {
     title: "Empaque a mano",
     detail: "El regalo",
-    text: "La guardamos en nuestra caja firma, con su banda kraft y, si es un regalo, una tarjeta con tu mensaje, como si fuera para alguien que queremos. Porque lo es.",
+    text: "La guardamos en su sobre de gamuza, dentro de nuestra caja firma con el logo en dorado y, si es un regalo, con una tarjeta con tu mensaje, como si fuera para alguien que queremos. Porque lo es.",
   },
 ];
 
 const packaging = [
-  { icon: Gift, title: "Caja firma", text: "En tono crema, con nuestro sello." },
-  { icon: Ribbon, title: "Banda kraft y foil", text: "Con el logotipo de la casa en cada caja." },
+  { icon: Gift, title: "Caja firma", text: "Funda marfil con nuestro logo en dorado." },
+  { icon: Ribbon, title: "Cajón y sobre de gamuza", text: "Un cajón con terciopelo y cinta de raso, y un sobre con nuestro sello grabado." },
   { icon: Feather, title: "Tarjeta con tu mensaje", text: "Si es un regalo, escríbelo en tu bolsa o al pagar." },
 ];
 
@@ -395,11 +395,11 @@ export default async function AboutPage() {
               <Parallax strength={6} className="aspect-[4/3] rounded-[3px] bg-sand md:aspect-[3/2]">
                 <Image
                   src={photos.editorialPackaging}
-                  alt="Caja de regalo Caro Sáez color crema con banda kraft, collar y tarjeta dedicatoria"
+                  alt="Caja Caro Sáez: funda marfil con el logo en dorado, el cajón con terciopelo negro y el sobre de gamuza"
                   fill
                   placeholder="blur"
                   sizes="(min-width: 1472px) 800px, (min-width: 1024px) 55vw, 92vw"
-                  className="object-cover"
+                  className="object-cover object-[75%_50%]"
                 />
               </Parallax>
             </Reveal>
@@ -429,8 +429,8 @@ export default async function AboutPage() {
               Lista para <em className="text-bronze">regalar,</em> o para regalarte
             </h2>
             <p className="mt-6 text-[0.9375rem] leading-relaxed text-taupe">
-              Cada pedido llega en nuestra caja firma, sellada con nuestra banda kraft y, si es un regalo, con una
-              tarjeta con tu mensaje. Porque abrir una joya también debería ser un momento especial.
+              Cada pedido llega en nuestra caja firma, con el logo en dorado, la joya en su sobre de gamuza y, si es un
+              regalo, una tarjeta con tu mensaje. Porque abrir una joya también debería ser un momento especial.
             </p>
             <ul className="mt-10 divide-y divide-line border-y border-line">
               {packaging.map(({ icon: Icon, title, text }) => (
