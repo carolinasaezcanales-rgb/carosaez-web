@@ -68,13 +68,14 @@ export function ProductCard({
           />
         </Link>
 
-        {product.promo && <PromoSticker promo={product.promo} className="absolute top-2 left-2 z-[1] size-[4.25rem] sm:top-2.5 sm:left-2.5 sm:size-[5.5rem]" />}
+        {/* En teléfono la tarjeta mide ~170 px: pegatina chica para no tapar la joya puesta (oreja, cuello). */}
+        {product.promo && <PromoSticker promo={product.promo} className="absolute top-1.5 left-1.5 z-[1] size-[3.25rem] sm:top-2.5 sm:left-2.5 sm:size-[5.5rem]" />}
         {(product.badges.length > 0 || product.stock <= 0) && (
           <div
             className={cn(
               "pointer-events-none absolute left-3 flex flex-col items-start gap-1.5",
-              // Con pegatina de campaña, las etiquetas bajan para no quedar debajo de ella.
-              product.promo ? "top-[5.1rem] sm:top-[6.6rem]" : "top-3",
+              // Con pegatina de campaña: en teléfono las etiquetas van abajo (arriba queda la joya puesta); desde sm, bajo la pegatina.
+              product.promo ? "bottom-3 sm:top-[6.6rem] sm:bottom-auto" : "top-3",
             )}
           >
             {product.stock <= 0 && (
