@@ -3,8 +3,15 @@
  * las cookies de medición; sin IDs no se carga nada ni se muestra el aviso.
  * Los IDs se leen en el build (variables NEXT_PUBLIC_* del entorno / SSM /carosaez/prod).
  */
+/**
+ * GA4 de la tienda (propiedad G-8TBSHMFJF2, la misma del hosting antiguo). Kilby no entrega variables propias a la
+ * construcción (solo las del plan de build), así que va por defecto en los builds de producción; `NEXT_PUBLIC_GA_ID=`
+ * vacío la apaga. En desarrollo no se carga.
+ */
+const GA_DEFAULT = process.env.NODE_ENV === "production" ? "G-8TBSHMFJF2" : "";
+
 export const tracking = {
-  gaId: process.env.NEXT_PUBLIC_GA_ID ?? "",
+  gaId: (process.env.NEXT_PUBLIC_GA_ID ?? GA_DEFAULT).trim(),
   pixelId: process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "",
   googleVerification: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ?? "",
   bingVerification: process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION ?? "",

@@ -1,11 +1,17 @@
 /**
- * Analítica propia de visitas (solo servidor). Tabla `carosaez-visits`: PK `day` (YYYYMMDD, hora de Santiago),
+ * Analítica propia de visitas (solo servidor). PostgreSQL: `store.visits` (documento con `day` y `sk`); hosting antiguo:
+ * tabla DynamoDB `carosaez-visits`: PK `day` (YYYYMMDD, hora de Santiago),
  * SK `sk` (`HHMMSS#rand`), GSI `byVisitor`, TTL `ttl` (120 días).
  * `aggregate`, `classifySource`, `parseUa` e `isBot` son puros (se prueban en scripts/verify-analytics.mts).
  */
 import { PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, table } from "@/server/aws";
 import type { VisitEvent } from "@/server/types";
+
+/** En Kilby la tienda corre sobre PostgreSQL (tabla `store.visits`, mismo documento); DynamoDB queda solo para el hosting antiguo. */
+const onPostgres = () => Boolean(process.env.DATABASE_URL);
+// Import diferido: las funciones puras de este módulo se prueban con node (scripts/verify-analytics.mts) sin servidor.
+const pg = async () => (await import("@/server/postgres")).postgres();
 
 export const VISIT_TTL_DAYS = 120;
 export const TZ = "America/Santiago";
@@ -197,6 +203,16 @@ export async function recordVisit(event: NewVisit, now = new Date()): Promise<Vi
     sk: event.sk ?? `${stamp.time}#${rand()}`,
     ttl: event.ttl ?? Math.floor(now.getTime() / 1000) + VISIT_TTL_DAYS * 86_400,
   };
+  if (onPostgres()) {
+    const db = await pg();
+    await db.query("INSERT INTO store.visits (document) VALUES ($1) ON CONFLICT DO NOTHING", [JSON.stringify(full)]);
+    // Sin TTL en PostgreSQL: de vez en cuando se borran las visitas de más de VISIT_TTL_DAYS días.
+    if (Math.random() < 0.002) {
+      const cutoff = visitStamp(new Date(now.getTime() - VISIT_TTL_DAYS * 86_400_000)).day;
+      await db.query("DELETE FROM store.visits WHERE day < $1", [cutoff]).catch(() => undefined);
+    }
+    return full;
+  }
   await ddb().send(new PutCommand({ TableName: table("visits"), Item: full }));
   return full;
 }
@@ -207,6 +223,14 @@ const MAX_TOTAL = 40_000;
 export type VisitQuery = { events: VisitEvent[]; days: string[]; since: Date; truncated: boolean };
 
 async function queryDay(day: string): Promise<{ items: VisitEvent[]; truncated: boolean }> {
+  if (onPostgres()) {
+    const out = await (await pg()).query<{ document: VisitEvent }>(
+      "SELECT document FROM store.visits WHERE day = $1 ORDER BY sk LIMIT $2",
+      [day, MAX_PER_DAY + 1],
+    );
+    const items = out.rows.map((r) => r.document);
+    return { items: items.slice(0, MAX_PER_DAY), truncated: items.length > MAX_PER_DAY };
+  }
   const items: VisitEvent[] = [];
   let key: Record<string, unknown> | undefined;
   do {
