@@ -1,4 +1,6 @@
 import { Sparkle } from "@/components/brand/sparkle";
+import { campaignTheme } from "@/components/campaign/theme";
+import { activeThemeOf } from "@/components/campaign/theme-of";
 import type { ProductPromo } from "@/lib/campaign";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +13,8 @@ export function PromoSticker({ promo, className }: { promo: ProductPromo; classN
   return (
     <span
       className={cn(
-        "pointer-events-none grid aspect-square -rotate-[9deg] place-items-center rounded-full bg-ink text-gold-light shadow-[0_10px_22px_-10px_rgba(0,0,0,0.75),inset_0_0_0_3px_var(--color-ink),inset_0_0_0_4px_rgba(201,169,100,0.85)] [container-type:inline-size]",
+        "pointer-events-none grid aspect-square -rotate-[9deg] place-items-center rounded-full [container-type:inline-size]",
+        campaignTheme(activeThemeOf(promo)).sticker,
         className,
       )}
     >

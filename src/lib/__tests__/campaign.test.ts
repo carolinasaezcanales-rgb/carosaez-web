@@ -112,5 +112,30 @@ test("datos públicos: «hasta 30 %», mínimo 10 % y sin códigos acumulables",
 test("la caché de precios sabe cuándo es el próximo inicio o cierre", () => {
   assert.equal(nextCampaignBoundary(start - 1000), start);
   assert.equal(nextCampaignBoundary(during), end);
-  assert.equal(nextCampaignBoundary(end), null);
+  // Después de Black Friday viene Navidad: su inicio y su cierre; luego no queda nada.
+  assert.equal(nextCampaignBoundary(end), Date.parse(navidad.startsAt));
+  assert.equal(nextCampaignBoundary(Date.parse(navidad.endsAt)), null);
+});
+
+const navidad = campaigns.find((campaign) => campaign.id === "navidad-2026")!;
+
+test("Navidad rige del jueves 10 a la medianoche del 24 al 25 de diciembre (hora de Chile)", () => {
+  assert.equal(activeCampaign(Date.parse("2026-12-09T23:59:59-03:00")), null);
+  assert.equal(activeCampaign(Date.parse("2026-12-10T00:00:00-03:00"))?.id, "navidad-2026");
+  assert.equal(activeCampaign(Date.parse("2026-12-24T23:59:59-03:00"))?.id, "navidad-2026");
+  assert.equal(activeCampaign(Date.parse("2026-12-25T00:00:00-03:00")), null);
+  assert.equal(lastSaleDay(navidad), "2026-12-24");
+});
+
+test("Navidad: ninguna joya se rebaja más que en Black Friday (que ya cuidaba el margen)", () => {
+  for (const slug of Object.keys(bf.percentBySlug)) {
+    assert.ok(campaignPercent(navidad, slug) <= campaignPercent(bf, slug), slug);
+  }
+  assert.ok(navidad.defaultPercent <= bf.defaultPercent);
+  assert.equal(describeCampaign(navidad).maxPercent, 25);
+});
+
+test("las campañas no se traslapan", () => {
+  const sorted = [...campaigns].sort((x, y) => Date.parse(x.startsAt) - Date.parse(y.startsAt));
+  for (let i = 1; i < sorted.length; i++) assert.ok(Date.parse(sorted[i].startsAt) >= Date.parse(sorted[i - 1].endsAt));
 });

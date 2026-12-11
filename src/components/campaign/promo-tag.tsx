@@ -1,3 +1,5 @@
+import { campaignTheme } from "@/components/campaign/theme";
+import { activeThemeOf } from "@/components/campaign/theme-of";
 import type { ProductPromo } from "@/lib/campaign";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +20,7 @@ export function PromoTag({
     <span
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.5625rem] font-semibold tracking-[0.18em] whitespace-nowrap uppercase tabular-nums",
-        tone === "solid" ? "bg-ink text-gold-light" : "border border-gold/60 text-bronze",
+        tone === "solid" ? campaignTheme(activeThemeOf(promo)).tagSolid : "border border-gold/60 text-bronze",
         className,
       )}
     >

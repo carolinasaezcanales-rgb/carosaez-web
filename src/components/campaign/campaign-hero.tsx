@@ -4,12 +4,13 @@ import { Sparkle } from "@/components/brand/sparkle";
 import { CAMPAIGN_CATALOG_ID } from "@/components/campaign/campaign-banner";
 import { CampaignTimer } from "@/components/campaign/campaign-timer";
 import { campaignCopy } from "@/components/campaign/copy";
+import { Snowfall } from "@/components/campaign/snowfall";
+import { campaignTheme } from "@/components/campaign/theme";
 import { HeroMedia, type HeroScene } from "@/components/home/hero-media";
 import { ButtonLink } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
-import type { PublicCampaign } from "@/lib/campaign";
+import type { CampaignTheme, PublicCampaign } from "@/lib/campaign";
 import { formatPrice } from "@/lib/format";
-import { photos } from "@/lib/images";
 
 /**
  * La caja oficial Caro Sáez (funda con el logo en dorado, cajón con terciopelo y sobre de gamuza) como imagen de la
@@ -17,21 +18,22 @@ import { photos } from "@/lib/images";
  * funde con el fondo oscuro hacia el mensaje; en teléfono y tablet va debajo del mensaje (que sigue viéndose completo,
  * con su botón, sin deslizar).
  */
-function BoxShowcase() {
+function BoxShowcase({ theme }: { theme: CampaignTheme }) {
+  const { showcase, showcaseFade } = campaignTheme(theme);
   return (
     <figure className="relative aspect-[4/5] w-full overflow-hidden sm:aspect-[16/11] lg:absolute lg:inset-y-0 lg:right-0 lg:aspect-auto lg:w-[46vw]">
       <Image
-        src={photos.heroCaja}
-        alt="La caja Caro Sáez: funda marfil con el logo en dorado, el cajón abierto con el Collar Corazón de Miel sobre terciopelo negro y el sobre de gamuza al lado"
+        src={showcase.src}
+        alt={showcase.alt}
         fill
         placeholder="blur"
         loading="eager"
         fetchPriority="high"
         sizes="(min-width: 1024px) 46vw, 100vw"
-        className="object-cover object-[50%_42%]"
+        className={`object-cover ${showcase.position}`}
       />
       {/* Fundido hacia el mensaje: a la izquierda en escritorio, arriba en teléfono. */}
-      <div aria-hidden className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-[#1e1813] to-transparent lg:inset-y-0 lg:right-auto lg:h-auto lg:w-[34%] lg:bg-gradient-to-r lg:from-[#201a15] lg:via-[#201a15]/55" />
+      <div aria-hidden className={`absolute inset-x-0 top-0 h-16 lg:inset-y-0 lg:right-auto lg:h-auto lg:w-[34%] ${showcaseFade}`} />
       <figcaption className="absolute bottom-5 left-5 flex items-center gap-2.5 text-[0.5625rem] tracking-[0.28em] text-cream/85 uppercase sm:bottom-7 sm:left-7 lg:left-[24%]">
         <Sparkle aria-hidden className="size-2.5 text-gold" />
         Así llega tu joya
@@ -41,7 +43,7 @@ function BoxShowcase() {
 }
 
 /**
- * Portada de campaña (Black Friday): reemplaza a la portada habitual mientras la campaña está vigente.
+ * Portada de campaña (Black Friday, Navidad…): reemplaza a la portada habitual mientras la campaña está vigente.
  * Fondo oscuro, el nombre de la campaña en grande, la rebaja máxima, la cuenta regresiva y las mismas escenas
  * (foto, video y joya comprable) de la portada de siempre, solo en escritorio. En teléfono y tablet va solo el
  * mensaje: tiene que verse completo, con su botón, sin deslizar. Server Component: el reloj vive en
@@ -66,6 +68,7 @@ export function CampaignHero({
   heading?: string;
 }) {
   const copy = campaignCopy(campaign);
+  const theme = campaignTheme(campaign.theme);
   const [first, ...rest] = campaign.name.split(" ");
   const trust = [
     { icon: ShoppingBag, label: "La rebaja se aplica sola en tu bolsa" },
@@ -74,11 +77,9 @@ export function CampaignHero({
   ];
 
   return (
-    <section className="relative isolate overflow-hidden bg-ink text-cream">
-      <div
-        aria-hidden
-        className="absolute inset-0 -z-10 bg-[radial-gradient(70%_90%_at_18%_8%,rgba(201,169,100,0.2),transparent_62%),radial-gradient(60%_80%_at_0%_100%,rgba(135,103,74,0.3),transparent_66%),linear-gradient(180deg,#2a221c_0%,#1c1612_100%)]"
-      />
+    <section className={`relative isolate overflow-hidden text-cream ${theme.heroBase}`}>
+      <div aria-hidden className={`absolute inset-0 -z-10 ${theme.heroBackdrop}`} />
+      {theme.snow && <Snowfall className="z-[1]" />}
       <Sparkle aria-hidden className="absolute top-[7%] left-[46%] size-4 animate-twinkle text-gold/70 max-lg:hidden" />
       <Sparkle aria-hidden className="absolute top-8 right-6 size-3.5 animate-twinkle text-gold/70 lg:hidden" />
 
@@ -117,7 +118,7 @@ export function CampaignHero({
           <div>
             <div className="mt-6 grid gap-x-10 gap-y-5 lg:mt-7 lg:border-t lg:border-cream/15 lg:pt-6 xl:grid-cols-[minmax(0,1fr)_17rem] xl:items-center">
               <p className="max-w-[30rem] text-[0.95rem] leading-relaxed text-cream/80 max-sm:hidden lg:text-[1rem]">
-                {copy.gifts}: una semana completa, {copy.until.toLowerCase()}.
+                {copy.pitch}.
               </p>
               <CampaignTimer endsAt={campaign.endsAt} label="Termina en" className="sm:max-w-[22rem] lg:max-w-[17rem] xl:max-w-none" />
             </div>
@@ -156,7 +157,7 @@ export function CampaignHero({
         </div>
       </Container>
 
-      {showcase === "caja" && <BoxShowcase />}
+      {showcase === "caja" && <BoxShowcase theme={campaign.theme} />}
       {/* Escenas con modelo: solo en escritorio (al lado del mensaje). En teléfono y tablet ni se muestran ni se descargan. */}
       {showcase === "escenas" && scenes.length > 0 && (
         <HeroMedia scenes={scenes} desktopOnly className="max-lg:hidden lg:absolute lg:inset-y-0 lg:right-0 lg:w-[46vw]" />

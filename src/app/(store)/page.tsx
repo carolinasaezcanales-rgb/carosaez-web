@@ -72,7 +72,7 @@ export default async function HomePage() {
 
   return (
     <>
-      {/* Con campaña vigente (Black Friday) la portada entera es de la campaña; al terminar vuelve sola la habitual. */}
+      {/* Con campaña vigente (Black Friday, Navidad…) la portada entera es de la campaña; al terminar vuelve sola la habitual. */}
       {campaign ? (
         <>
           <CampaignHero campaign={campaign} scenes={heroScenes(signature, second)} freeShippingThreshold={settings.freeShippingThreshold} />

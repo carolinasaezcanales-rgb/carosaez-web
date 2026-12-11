@@ -8,7 +8,9 @@ export function campaignCopy(campaign: PublicCampaign) {
     /** Versión corta para pantallas angostas. */
     claimShort: `Hasta ${campaign.maxPercent}% en toda la tienda`,
     until: `Hasta el ${campaign.endsLabel}`,
-    gifts: "Adelanta tus regalos de Navidad",
+    gifts: campaign.tagline,
+    /** Frase de portada con el plazo: «Joyas para regalar…, hasta el jueves 24 de diciembre». */
+    pitch: `${campaign.pitch}, hasta el ${campaign.endsLabel}`,
     automatic: "El descuento se aplica solo en tu bolsa, sin códigos",
     /** Bases de la promoción (duración y condiciones, Ley del Consumidor). */
     terms: `Promoción válida ${campaign.periodLabel}, hasta las 23:59 h del último día o hasta agotar stock. Descuentos de ${campaign.minPercent}% a ${campaign.maxPercent}% según la joya, ya aplicados en el precio que ves.${

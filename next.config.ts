@@ -70,6 +70,8 @@ const nextConfig: NextConfig = {
     return [
       // La campaña vive en /black-friday; así también funciona escrito todo junto. Temporal: la página solo existe en campaña.
       { source: "/blackfriday", destination: "/black-friday", permanent: false },
+      // Campaña de Navidad: variantes que la gente escribe a mano.
+      { source: "/navidad-2026", destination: "/navidad", permanent: false },
     ];
   },
 };

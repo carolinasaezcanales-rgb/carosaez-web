@@ -1,6 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { Sparkle } from "@/components/brand/sparkle";
 import { campaignCopy } from "@/components/campaign/copy";
+import { campaignTheme } from "@/components/campaign/theme";
 import { ProductCard } from "@/components/product/product-card";
 import { ButtonLink } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
@@ -8,8 +9,7 @@ import { Marquee } from "@/components/ui/marquee";
 import type { PublicCampaign } from "@/lib/campaign";
 import type { Product } from "@/lib/catalog";
 
-/** Ruta de la página de la campaña y ancla de su catálogo (las usan el menú, la barra superior y la portada). */
-export const CAMPAIGN_PATH = "/black-friday";
+/** Ancla del catálogo de la campaña (la usa la portada). La ruta de la página es `campaign.path`. */
 export const CAMPAIGN_CATALOG_ID = "ofertas";
 
 /** Todas las joyas rebajadas: primero las que tienen stock, de mayor a menor rebaja, con los sets de regalo adelante. */
@@ -32,18 +32,19 @@ function onSale(products: readonly Product[]) {
  */
 export function CampaignCatalog({ campaign, products }: { campaign: PublicCampaign; products: readonly Product[] }) {
   const copy = campaignCopy(campaign);
+  const theme = campaignTheme(campaign.theme);
   const jewels = onSale(products);
   const ribbon = [campaign.name, `Hasta ${campaign.maxPercent}% de descuento`, copy.gifts, copy.until, "Sin códigos: la rebaja se aplica sola"];
 
   return (
     <section aria-labelledby="campana-catalogo">
       {/* El dorado va en el envoltorio: la cinta desvanece solo el texto en los bordes, no el fondo. */}
-      <div className="bg-gold text-ink">
+      <div className={theme.ribbon}>
         <Marquee duration={46} className="py-3" trackClassName="gap-8 pr-8 md:gap-12 md:pr-12">
           {ribbon.map((message) => (
             <span key={message} className="flex items-center gap-8 text-[0.625rem] font-semibold tracking-[0.28em] whitespace-nowrap uppercase md:gap-12">
               {message}
-              <Sparkle className="size-2.5 text-ink/70" />
+              <Sparkle className={`size-2.5 ${theme.ribbonSparkle}`} />
             </span>
           ))}
         </Marquee>

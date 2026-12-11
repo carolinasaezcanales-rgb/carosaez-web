@@ -13,10 +13,20 @@
  * `campaigns` (no deben traslaparse: gana la primera vigente).
  */
 
+export type CampaignTheme = "black-friday" | "navidad";
+
 export type Campaign = {
   id: string;
-  /** Nombre visible («Black Friday»). */
+  /** Nombre visible («Black Friday», «Navidad»). */
   name: string;
+  /** Ruta de la página de la campaña («/black-friday», «/navidad»). */
+  path: string;
+  /** Estética de portada, barra, cinta y pegatinas. */
+  theme: CampaignTheme;
+  /** Idea de regalo que repiten barra, banner y portada («Adelanta tus regalos de Navidad»). */
+  tagline: string;
+  /** Frase de la portada junto a la cuenta regresiva (sin el plazo, que se agrega solo). */
+  pitch: string;
   /** Vigencia [startsAt, endsAt) en ISO 8601 con la zona horaria de Chile. */
   startsAt: string;
   endsAt: string;
@@ -33,7 +43,7 @@ export type Campaign = {
 };
 
 /** Lo que necesitan la barra superior, el banner y la bolsa (viaja al cliente). */
-export type PublicCampaign = Pick<Campaign, "id" | "name" | "startsAt" | "endsAt" | "endsLabel" | "periodLabel" | "combinableWithCodes"> & {
+export type PublicCampaign = Pick<Campaign, "id" | "name" | "path" | "theme" | "tagline" | "pitch" | "startsAt" | "endsAt" | "endsLabel" | "periodLabel" | "combinableWithCodes"> & {
   /** Mayor y menor rebaja de la campaña, para «hasta 30 %» y la letra chica. */
   maxPercent: number;
   minPercent: number;
@@ -73,6 +83,10 @@ export function lastSaleDay(promo: Pick<ProductPromo, "endsAt">): string {
 const blackFriday2026: Campaign = {
   id: "black-friday-2026",
   name: "Black Friday",
+  path: "/black-friday",
+  theme: "black-friday",
+  tagline: "Adelanta tus regalos de Navidad",
+  pitch: "Adelanta tus regalos de Navidad: una semana completa",
   startsAt: "2026-11-29T00:00:00-03:00",
   endsAt: "2026-12-07T00:00:00-03:00",
   endsLabel: "domingo 6 de diciembre",
@@ -117,7 +131,64 @@ const blackFriday2026: Campaign = {
   },
 };
 
-export const campaigns: readonly Campaign[] = [blackFriday2026];
+/**
+ * Navidad 2026: toda la tienda con hasta 25 % de descuento, del jueves 10 al jueves 24 de diciembre.
+ *
+ * Cada joya baja un tramo respecto de Black Friday (30→25, 25→20, 20→15, 15 y 10→10): siempre por debajo
+ * de la rebaja de Black Friday, que ya dejaba al menos 10 % de margen, así que ninguna se vende a pérdida.
+ */
+const navidad2026: Campaign = {
+  id: "navidad-2026",
+  name: "Navidad",
+  path: "/navidad",
+  theme: "navidad",
+  tagline: "Regalos que brillan esta Navidad",
+  pitch: "Joyas para regalar, cada una en su caja Caro Sáez",
+  startsAt: "2026-12-10T00:00:00-03:00",
+  endsAt: "2026-12-25T00:00:00-03:00",
+  endsLabel: "jueves 24 de diciembre",
+  periodLabel: "del 10 al 24 de diciembre de 2026",
+  defaultPercent: 10,
+  combinableWithCodes: false,
+  percentBySlug: {
+    // 25 %
+    "kit-jardin-de-cristal": 25,
+    "kit-tres-auroras": 25,
+    "kit-aleteo": 25,
+    "aros-hilo-de-estrellas": 25,
+    "collar-inicial-a-cristales": 25,
+    "collar-latido-libre": 25,
+    // 20 %
+    "collar-querencias": 20,
+    "collar-doble-estrella-polar": 20,
+    "collar-lluvia-de-estrellas": 20,
+    "collar-cruz-luminosa": 20,
+    "collar-brillo-sereno": 20,
+    "collar-huellita": 20,
+    "collar-inicial": 20,
+    "aros-flor-de-rocio": 20,
+    "aros-gota-de-miel": 20,
+    "aros-doble-corazon": 20,
+    "aros-vuelo-de-escarcha": 20,
+    "aros-estrella-de-mar": 20,
+    "aros-estrella-de-mar-plata": 20,
+    "aros-pradera": 20,
+    // 15 %
+    "collar-luz-solitaria": 15,
+    "collar-luz-solitaria-dorado": 15,
+    "aros-trebol-noche": 15,
+    "aros-primera-luz": 15,
+    "aros-estrella-centelleo": 15,
+    "aros-estrella-polar": 15,
+    "aros-corazon-de-mar": 15,
+    "aros-claro-de-luna": 15,
+    // 10 % (costo alto)
+    "collar-corazon-de-miel": 10,
+    "collar-gota-aurora": 10,
+  },
+};
+
+export const campaigns: readonly Campaign[] = [blackFriday2026, navidad2026];
 
 /** Bajo este precio de lista no se rebaja (deja fuera el producto de prueba de $50 de Webpay). */
 const MIN_LIST_PRICE = 1000;
@@ -167,6 +238,10 @@ export function describeCampaign(campaign: Campaign): PublicCampaign {
   return {
     id: campaign.id,
     name: campaign.name,
+    path: campaign.path,
+    theme: campaign.theme,
+    tagline: campaign.tagline,
+    pitch: campaign.pitch,
     startsAt: campaign.startsAt,
     endsAt: campaign.endsAt,
     endsLabel: campaign.endsLabel,

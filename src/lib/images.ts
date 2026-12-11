@@ -6,6 +6,7 @@ import heroMain from "@/assets/photos/hero-main.jpg";
 import heroPortrait from "@/assets/photos/hero-portrait.jpg";
 import heroEscena2 from "@/assets/photos/hero-escena-2.jpg";
 import heroCaja from "@/assets/photos/hero-caja.jpg";
+import navidadCaja from "@/assets/photos/navidad-caja.jpg";
 import collectionEsencia from "@/assets/photos/collection-esencia.jpg";
 import collectionLuz from "@/assets/photos/collection-luz.jpg";
 import collectionMomentos from "@/assets/photos/collection-momentos.jpg";
@@ -87,6 +88,8 @@ export const photos = {
   heroEscena2,
   /** La caja oficial (funda + cajón + sobre) con el Collar Corazón de Miel, en luz cálida sobre fondo oscuro. */
   heroCaja,
+  /** Campaña de Navidad: la misma caja con pino, esferas doradas y cinta burdeo (Nano Banana 3, scripts/imagegen/navidad.mts). */
+  navidadCaja,
   collectionEsencia,
   collectionLuz,
   collectionMomentos,

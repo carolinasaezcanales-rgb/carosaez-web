@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { campaignTheme } from "@/components/campaign/theme";
 import { campaignCopy } from "@/components/campaign/copy";
 import { useCatalog } from "@/components/catalog-provider";
 import { Sparkle } from "@/components/brand/sparkle";
@@ -68,7 +69,7 @@ export function AnnouncementBar() {
 }
 
 /**
- * Barra de campaña (Black Friday…): el anuncio queda fijo y lleva a las joyas; al lado rotan el plazo, la idea
+ * Barra de campaña (Black Friday, Navidad…): el anuncio queda fijo y lleva a las joyas; al lado rotan el plazo, la idea
  * de regalo y cómo funciona. En pantallas angostas solo va el anuncio, en su versión corta.
  */
 function CampaignBar({ campaign, freeShippingThreshold }: { campaign: PublicCampaign; freeShippingThreshold: number }) {
@@ -81,9 +82,9 @@ function CampaignBar({ campaign, freeShippingThreshold }: { campaign: PublicCamp
   ];
 
   return (
-    <div className="relative z-50 bg-ink text-cream/90">
+    <div className={`relative z-50 text-cream/90 ${campaignTheme(campaign.theme).bar}`}>
       <Link
-        href="/black-friday"
+        href={campaign.path}
         aria-label={`${campaign.name}: ${copy.claim}. ${copy.until}. Ver las ofertas`}
         className="container-luxe group flex h-10 items-center justify-center gap-3 overflow-hidden text-[0.5625rem] font-medium tracking-[0.2em] uppercase sm:tracking-[0.3em]"
       >

@@ -44,6 +44,7 @@
   --animate-accordion-up: accordion-up 0.4s var(--ease-luxe);
   --animate-shimmer: shimmer 2.2s linear infinite;
   --animate-twinkle: twinkle 3.2s var(--ease-silk) infinite;
+  --animate-snowfall: snowfall var(--snow-duration, 14s) linear infinite;
 
   @keyframes marquee {
     from {
@@ -77,6 +78,23 @@
       background-position: -200% 0;
     }
   }
+  @keyframes snowfall {
+    0% {
+      transform: translate3d(0, -10vh, 0);
+      opacity: 0;
+    }
+    10% {
+      opacity: var(--snow-opacity, 0.7);
+    }
+    90% {
+      opacity: var(--snow-opacity, 0.7);
+    }
+    100% {
+      transform: translate3d(var(--snow-drift, 2rem), 110vh, 0);
+      opacity: 0;
+    }
+  }
+
   @keyframes twinkle {
     0%,
     100% {
