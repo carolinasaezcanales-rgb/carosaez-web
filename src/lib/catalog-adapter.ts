@@ -25,7 +25,23 @@ export function mediaUrl(key: string, mediaBase: string) {
   return base ? `${base}/${clean}` : `/media/${clean}`;
 }
 
-export function resolveProductImage(key: string, mediaBase: string): ProductImage | null {
+/**
+ * Fotos guardadas en la base que salieron mal y se reemplazan por una corregida del repo (`public/productos`).
+ * Se reconocen por el final de su clave (el nombre lleva el hash del contenido). Cuando la foto se cambie también
+ * en el panel de administración, la entrada sobra y se puede borrar.
+ */
+const IMAGE_REPLACEMENTS: Readonly<Record<string, string>> = {
+  // Kit Aleteo en su caja: mostraba 5 mariposas; el kit son 3 pares (dorado, lila y transparente).
+  "kit-aleteo-caja-oficial-v1-db74cdf8.avif": "/productos/kit-aleteo-caja-oficial-v2-c5e2f0df.avif",
+};
+
+function replacedImage(key: string): string {
+  for (const [suffix, replacement] of Object.entries(IMAGE_REPLACEMENTS)) if (key.endsWith(suffix)) return replacement;
+  return key;
+}
+
+export function resolveProductImage(rawKey: string, mediaBase: string): ProductImage | null {
+  const key = replacedImage(rawKey);
   if (key.startsWith("static:")) return productPhotoByFile[key.slice(7)] ?? null;
   let src: string;
   if (key.startsWith("media:")) src = mediaUrl(key.slice(6), mediaBase);
