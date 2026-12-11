@@ -3,6 +3,7 @@ import { s3 } from "@/server/aws";
 import { serverEnv } from "@/server/env";
 import { media } from "@/server/repos/media";
 import type { MediaRecord } from "../media-types";
+import { deleteMediaFile, headMediaFile, mediaInDatabase } from "./media-files";
 
 export async function putMedia(record: MediaRecord) {
   return (await media.save(record)) as MediaRecord;
@@ -32,13 +33,22 @@ export async function setMediaAlt(key: string, alt: string) {
 
 export async function deleteMediaRecord(key: string) {
   await media.remove(key);
+  if (mediaInDatabase()) {
+    await deleteMediaFile(key);
+    return;
+  }
   if (serverEnv.media.bucket) {
     await s3().send(new DeleteObjectCommand({ Bucket: serverEnv.media.bucket, Key: key }));
   }
 }
 
-/** Confirma en S3 que el objeto existe y devuelve su tamaño y tipo reales. */
+/** Confirma que el archivo existe (en la base o en S3) y devuelve su tamaño y tipo reales. */
 export async function headMediaObject(key: string) {
+  if (mediaInDatabase()) {
+    const file = await headMediaFile(key);
+    if (!file) throw new Error("not_found");
+    return file;
+  }
   const res = await s3().send(new HeadObjectCommand({ Bucket: serverEnv.media.bucket, Key: key }));
   return { size: Number(res.ContentLength ?? 0), contentType: res.ContentType ?? "" };
 }

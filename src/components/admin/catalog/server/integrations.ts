@@ -87,9 +87,13 @@ export async function integrationStatuses(): Promise<IntegrationStatus[]> {
   out.push({
     id: "media",
     label: "Imágenes (S3 + CloudFront)",
-    state: serverEnv.media.bucket && serverEnv.media.baseUrl ? "ok" : "warn",
-    value: serverEnv.media.bucket ? "Configurado" : "Sin configurar",
-    detail: serverEnv.media.bucket ? "Las fotos subidas se sirven desde el CDN." : "Falta MEDIA_BUCKET: no se pueden subir imágenes.",
+    state: process.env.DATABASE_URL || (serverEnv.media.bucket && serverEnv.media.baseUrl) ? "ok" : "warn",
+    value: process.env.DATABASE_URL ? "PostgreSQL" : serverEnv.media.bucket ? "Configurado" : "Sin configurar",
+    detail: process.env.DATABASE_URL
+      ? "Las fotos subidas se guardan en la base de datos (AVIF) y se sirven desde /media."
+      : serverEnv.media.bucket
+        ? "Las fotos subidas se sirven desde el CDN."
+        : "Falta MEDIA_BUCKET: no se pueden subir imágenes.",
   });
 
   // Entorno

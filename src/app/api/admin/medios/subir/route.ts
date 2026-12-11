@@ -2,12 +2,14 @@ import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { checkMediaFile } from "@/components/admin/catalog/media-rules";
 import { mediaConfigured, newMediaKey, mediaPublicUrl, sameOrigin } from "@/components/admin/catalog/server/media-keys";
 import { s3 } from "@/server/aws";
+import { mediaInDatabase, saveMediaFile } from "@/components/admin/catalog/server/media-files";
 import { getAdminSession } from "@/server/auth/admin";
 import { serverEnv } from "@/server/env";
 
 /**
- * Subida a través del servidor (respaldo cuando el navegador no puede hacer el PUT directo a S3,
- * por ejemplo si el CORS del bucket aún no incluye este origen). Mismas reglas que /firmar.
+ * Subida a través del servidor. Con PostgreSQL es el camino normal: la foto se convierte a AVIF y se guarda en
+ * `store.media_files`. Con S3 es el respaldo cuando el navegador no puede hacer el PUT directo (p. ej. CORS).
+ * Mismas reglas que /firmar.
  */
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return Response.json({ error: "Origen no permitido." }, { status: 403 });
@@ -22,6 +24,16 @@ export async function POST(request: Request) {
   if (!(file instanceof File)) return Response.json({ error: "No llegó ningún archivo." }, { status: 400 });
   const problem = checkMediaFile(file);
   if (problem) return Response.json({ error: problem }, { status: 400 });
+
+  if (mediaInDatabase()) {
+    try {
+      const saved = await saveMediaFile(Buffer.from(await file.arrayBuffer()));
+      return Response.json({ key: saved.key, url: mediaPublicUrl(saved.key), width: saved.width, height: saved.height });
+    } catch (error) {
+      console.error("[admin] subir imagen", error instanceof Error ? error.message : error);
+      return Response.json({ error: "No pudimos procesar la imagen. Prueba con otro archivo JPG o PNG." }, { status: 400 });
+    }
+  }
 
   const key = newMediaKey(file.type);
   await s3().send(

@@ -15,8 +15,9 @@ export function mediaPublicUrl(key: string) {
   return base ? `${base}/${key}` : `/media/${key}`;
 }
 
+/** Se puede subir imágenes: al bucket S3 o, con PostgreSQL, a la base (`store.media_files`). */
 export function mediaConfigured() {
-  return Boolean(serverEnv.media.bucket);
+  return Boolean(serverEnv.media.bucket || process.env.DATABASE_URL);
 }
 
 /** Valida que la petición mutante venga de nuestro propio origen. */

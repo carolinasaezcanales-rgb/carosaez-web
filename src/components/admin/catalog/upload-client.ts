@@ -38,15 +38,16 @@ async function viaServer(file: File, onProgress?: UploadProgress) {
   const body = new FormData();
   body.set("file", file);
   const res = await fetch("/api/admin/medios/subir", { method: "POST", body });
-  const json = (await res.json().catch(() => ({}))) as { key?: string; error?: string };
+  const json = (await res.json().catch(() => ({}))) as { key?: string; width?: number; height?: number; error?: string };
   if (!res.ok || !json.key) throw new Error(json.error ?? "No pudimos subir la imagen.");
   onProgress?.(1);
-  return json.key;
+  return { key: json.key, dims: json.width && json.height ? { width: json.width, height: json.height } : null };
 }
 
 /**
- * Sube una imagen: URL prefirmada directa a S3 y, si el navegador no logra el PUT (CORS, red),
- * respaldo a través del servidor. Después la registra en la biblioteca.
+ * Sube una imagen: URL prefirmada directa a S3 y, si el navegador no logra el PUT (CORS, red), respaldo a través
+ * del servidor. Con PostgreSQL el servidor responde `mode: "server"` y la foto va directo por el servidor (que la
+ * convierte a AVIF). Después la registra en la biblioteca.
  */
 export async function uploadImage(file: File, onProgress?: UploadProgress): Promise<MediaView> {
   const problem = checkMediaFile(file);
@@ -58,21 +59,29 @@ export async function uploadImage(file: File, onProgress?: UploadProgress): Prom
     body: JSON.stringify({ contentType: file.type, size: file.size }),
   });
   const sign = (await signRes.json().catch(() => ({}))) as {
+    mode?: "server";
     key?: string;
     uploadUrl?: string;
     headers?: Record<string, string>;
     error?: string;
   };
-  if (!signRes.ok || !sign.key || !sign.uploadUrl) throw new Error(sign.error ?? "No pudimos preparar la subida.");
+  if (!signRes.ok) throw new Error(sign.error ?? "No pudimos preparar la subida.");
 
-  let key = sign.key;
-  try {
-    await putWithProgress(sign.uploadUrl, file, sign.headers ?? { "Content-Type": file.type }, onProgress);
-  } catch {
-    key = await viaServer(file, onProgress);
+  let key: string;
+  let dims: { width: number; height: number } | null = null;
+  if (sign.mode === "server") {
+    ({ key, dims } = await viaServer(file, onProgress));
+  } else {
+    if (!sign.key || !sign.uploadUrl) throw new Error(sign.error ?? "No pudimos preparar la subida.");
+    key = sign.key;
+    try {
+      await putWithProgress(sign.uploadUrl, file, sign.headers ?? { "Content-Type": file.type }, onProgress);
+    } catch {
+      ({ key, dims } = await viaServer(file, onProgress));
+    }
   }
 
-  const dims = await readDimensions(file);
+  dims ??= await readDimensions(file);
   const result = await registerMediaAction({
     key,
     filename: file.name.slice(0, 200),

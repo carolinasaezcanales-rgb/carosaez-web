@@ -4,6 +4,7 @@ import { z } from "zod";
 import { MEDIA_MAX_BYTES, MEDIA_TYPES } from "@/components/admin/catalog/media-rules";
 import { mediaConfigured, newMediaKey, mediaPublicUrl, sameOrigin } from "@/components/admin/catalog/server/media-keys";
 import { s3 } from "@/server/aws";
+import { mediaInDatabase } from "@/components/admin/catalog/server/media-files";
 import { getAdminSession } from "@/server/auth/admin";
 import { serverEnv } from "@/server/env";
 
@@ -27,6 +28,8 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return Response.json({ error: parsed.error.issues[0]?.message ?? "Solicitud inválida." }, { status: 400 });
   }
+  // Con PostgreSQL no hay bucket al que subir directo: el navegador envía el archivo a /subir.
+  if (mediaInDatabase()) return Response.json({ mode: "server" });
 
   const key = newMediaKey(parsed.data.contentType);
   const command = new PutObjectCommand({
