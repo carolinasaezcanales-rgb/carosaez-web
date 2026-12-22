@@ -119,6 +119,31 @@ export function OrderActions(p: Props) {
         </a>
       )}
 
+      {canShip && p.carrier === "chilexpress" && !hasLabel && (
+        <ConfirmDialog
+          trigger={<Button variant="outline" size="sm"><Truck /> Envío manual</Button>}
+          title="Registrar envío manual"
+          description="Para cuando despachaste por tu cuenta (sucursal o sitio de Chilexpress) sin generar la etiqueta desde aquí. No se llama a la API de Chilexpress."
+          confirmLabel={markShipped ? "Registrar y marcar enviado" : "Registrar seguimiento"}
+          onConfirm={() =>
+            run(() =>
+              tracking.trim()
+                ? createOrderShipment(p.orderNumber, { manualTracking: tracking, markShipped })
+                : markShipped
+                ? changeOrderStatus(p.orderNumber, "shipped")
+                : Promise.resolve({ ok: false, error: "Ingresa el número de seguimiento o marca el pedido como enviado." }),
+            )
+          }
+        >
+          <div className="space-y-4">
+            <FormField label="N.º de seguimiento de Chilexpress (recomendado)" htmlFor="trk-manual" hint="La clienta lo recibe por correo para seguir su paquete. Si lo dejas vacío, el pedido se marca como enviado sin seguimiento.">
+              <TextInput id="trk-manual" value={tracking} onChange={(e) => setTracking(e.target.value)} />
+            </FormField>
+            <Checkbox label="Marcar como enviado y avisar por correo a la clienta" checked={markShipped} onChange={(e) => setMarkShipped(e.target.checked)} />
+          </div>
+        </ConfirmDialog>
+      )}
+
       {canShip && !(p.carrier === "chilexpress" && !hasLabel) && (
         <ConfirmDialog
           trigger={<Button variant="gold" size="sm"><Truck /> {own ? "Registrar despacho" : hasLabel ? "Marcar como enviado" : "Crear envío"}</Button>}
